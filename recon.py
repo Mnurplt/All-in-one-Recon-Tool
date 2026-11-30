@@ -7,9 +7,11 @@ Purpose: Asynchronous Network & Web Attack Surface Discovery
 import argparse
 import asyncio
 import json
+import re
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from typing import Optional
 
 from core import (
     ReconConfig,
@@ -21,7 +23,12 @@ from core import (
     log_error,
     log_status,
 )
+from core.help import ManualAction, VERSION
+from core.report import render_html_report, render_markdown_report
 from modules import run_dir_scan, run_port_scan, run_subdomain_scan, run_vhost_scan
+
+
+MAX_CONCURRENCY = 1000
 
 
 def _check_port(port: int) -> int:
@@ -38,8 +45,8 @@ def parse_ports(port_arg: str) -> list[int]:
     - Range: '1-100'
     - Presets: 'top20', 'top100'
     """
-    if not port_arg:
-        return []
+    if not isinstance(port_arg, str) or not port_arg.strip():
+        raise ValueError("Port specification cannot be empty.")
 
     port_arg = port_arg.strip().lower()
 
@@ -61,17 +68,18 @@ def parse_ports(port_arg: str) -> list[int]:
     for part in port_arg.split(","):
         part = part.strip()
         if not part:
-            continue
-        if "-" in part:
+            raise ValueError(f"Invalid empty entry in port specification: '{port_arg}'")
+        if re.fullmatch(r"[0-9]+-[0-9]+", part):
             start_s, end_s = part.split("-", 1)
-            if not (start_s.strip().isdigit() and end_s.strip().isdigit()):
-                raise ValueError(f"Invalid port range: '{part}'")
             start, end = int(start_s), int(end_s)
+            _check_port(start)
+            _check_port(end)
             if start > end:
                 raise ValueError(f"Invalid port range (start > end): '{part}'")
-            for port in range(start, end + 1):
-                ports.add(_check_port(port))
-        elif part.isdigit():
+            ports.update(range(start, end + 1))
+        elif "-" in part:
+            raise ValueError(f"Invalid port range: '{part}'")
+        elif re.fullmatch(r"[0-9]+", part):
             ports.add(_check_port(int(part)))
         else:
             raise ValueError(f"Invalid port value: '{part}'")
@@ -81,12 +89,46 @@ def parse_ports(port_arg: str) -> list[int]:
     return sorted(ports)
 
 
+def _infer_report_format(output_path: Path, explicit_format: Optional[str]) -> str:
+    if explicit_format:
+        return explicit_format
+    suffix = output_path.suffix.lower()
+    if suffix == ".html":
+        return "html"
+    if suffix in {".md", ".markdown"}:
+        return "markdown"
+    return "json"
+
+
+def _normalize_concurrency(value: int) -> int:
+    if value < 1:
+        raise ValueError("--concurrency must be at least 1")
+    if value > MAX_CONCURRENCY:
+        log_warn(
+            f"Concurrency {value} exceeds the limit of {MAX_CONCURRENCY}; "
+            f"using {MAX_CONCURRENCY}."
+        )
+        return MAX_CONCURRENCY
+    return value
+
+
 def build_cli_parser() -> argparse.ArgumentParser:
     """Builds the command-line argument parser."""
     parser = argparse.ArgumentParser(
         prog="recon.py",
         description="All-In-One Network & Web Reconnaissance Tool",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        formatter_class=argparse.HelpFormatter,
+    )
+    parser.add_argument(
+        "--man",
+        action=ManualAction,
+        help="Show detailed usage notes and examples",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {VERSION}",
+        help="Show version and exit",
     )
     
     parser.add_argument(
@@ -132,7 +174,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
         "-c", "--concurrency",
         type=int,
         default=100,
-        help="Maximum concurrent async tasks / connections (default: 100)",
+        help="Maximum concurrent async tasks / connections (1-1000; default: 100)",
     )
     perf_group.add_argument(
         "--timeout",
@@ -154,7 +196,12 @@ def build_cli_parser() -> argparse.ArgumentParser:
     out_group.add_argument(
         "-o", "--output",
         type=str,
-        help="Path to save JSON scan results (e.g. report.json)",
+        help="Path to save scan results (JSON by default; .html and .md infer their format)",
+    )
+    out_group.add_argument(
+        "--format",
+        choices=("json", "html", "markdown"),
+        help="Output format (defaults to JSON or is inferred from the output extension)",
     )
     
     return parser
@@ -162,13 +209,14 @@ def build_cli_parser() -> argparse.ArgumentParser:
 
 async def main_async() -> None:
     """Asynchronous entry point."""
-    print_banner()
-    
     parser = build_cli_parser()
     args = parser.parse_args()
 
-    if args.concurrency < 1:
-        parser.error("--concurrency must be at least 1")
+    print_banner()
+    try:
+        args.concurrency = _normalize_concurrency(args.concurrency)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.timeout <= 0:
         parser.error("--timeout must be greater than 0")
 
@@ -247,11 +295,18 @@ async def main_async() -> None:
         vhost_result = await run_vhost_scan(config)
         scan_results["vhosts"] = [asdict(r) for r in vhost_result]
 
-    # Save results to JSON if requested
+    # Export already-collected results locally in the selected format.
     if args.output:
         out_path = Path(args.output)
+        output_format = _infer_report_format(out_path, args.format)
         try:
-            out_path.write_text(json.dumps(scan_results, indent=2), encoding="utf-8")
+            if output_format == "html":
+                report = render_html_report(scan_results)
+            elif output_format == "markdown":
+                report = render_markdown_report(scan_results)
+            else:
+                report = json.dumps(scan_results, indent=2, ensure_ascii=False)
+            out_path.write_text(report, encoding="utf-8")
             log_success(f"Results saved to: [bold white]{out_path.resolve()}[/bold white]")
         except OSError as e:
             log_error(f"Could not write results to '{out_path}': {e}")

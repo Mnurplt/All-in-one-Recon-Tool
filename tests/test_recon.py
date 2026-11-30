@@ -1,0 +1,131 @@
+import asyncio
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import recon
+from recon import _normalize_concurrency, parse_ports
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize(
+    ("specification", "expected"),
+    [
+        ("80,443,8080", [80, 443, 8080]),
+        (" 80, 443,80 ", [80, 443]),
+        ("65534-65535", [65534, 65535]),
+        ("top20", [21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 443, 445, 993, 995, 1723, 3306, 3389, 8080, 8443]),
+    ],
+)
+def test_parse_ports_valid_values(specification, expected):
+    assert parse_ports(specification) == expected
+
+
+@pytest.mark.parametrize(
+    "specification",
+    [
+        "",
+        " ",
+        ",",
+        "80,,443",
+        "0",
+        "65536",
+        "0-80",
+        "80-65536",
+        "443-80",
+        "80-",
+        "-80",
+        "1-2-3",
+        "https",
+        "８０",
+    ],
+)
+def test_parse_ports_rejects_invalid_values(specification):
+    with pytest.raises(ValueError):
+        parse_ports(specification)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected_text"),
+    [
+        (["--help"], "usage: recon.py"),
+        (["--man"], "AUTHORIZED USE"),
+        (["--version"], "recon.py 1.0.0"),
+    ],
+)
+def test_cli_information_options_need_no_target(arguments, expected_text):
+    completed = subprocess.run(
+        [sys.executable, str(ROOT / "recon.py"), *arguments],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert completed.returncode == 0
+    assert expected_text in completed.stdout
+
+
+def test_scan_arguments_still_require_target():
+    completed = subprocess.run(
+        [sys.executable, str(ROOT / "recon.py"), "--dirs"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert completed.returncode == 2
+    assert "required: -t/--target" in completed.stderr
+
+
+def test_concurrency_is_bounded_with_a_warning(monkeypatch):
+    warnings = []
+    monkeypatch.setattr("recon.log_warn", warnings.append)
+
+    assert _normalize_concurrency(1000) == 1000
+    assert _normalize_concurrency(1001) == 1000
+    assert len(warnings) == 1
+    assert "exceeds the limit of 1000" in warnings[0]
+
+
+def test_concurrency_must_be_positive():
+    with pytest.raises(ValueError, match="at least 1"):
+        _normalize_concurrency(0)
+
+
+@pytest.mark.parametrize(
+    ("output_name", "format_arguments", "expected_start"),
+    [
+        ("report.html", [], "<!doctype html>"),
+        ("report.data", ["--format", "markdown"], "# Recon report"),
+    ],
+)
+def test_cli_exports_collected_results_without_network(
+    tmp_path, monkeypatch, output_name, format_arguments, expected_start
+):
+    async def offline_port_scan(config):
+        return []
+
+    output_path = tmp_path / output_name
+    monkeypatch.setattr(recon, "run_port_scan", offline_port_scan)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "recon.py",
+            "-t",
+            "authorized.example",
+            "--ports",
+            "80",
+            *format_arguments,
+            "--output",
+            str(output_path),
+        ],
+    )
+
+    asyncio.run(recon.main_async())
+
+    assert output_path.read_text(encoding="utf-8").startswith(expected_start)
