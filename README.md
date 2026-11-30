@@ -1,103 +1,72 @@
-# 🚀 All-In-One Recon (Async Network & Web Reconnaissance Engine)
+# All-In-One Recon
 
-A high-performance, asynchronous reconnaissance framework written in modern Python (`asyncio`, `aiohttp`, `dnspython`, `rich`). Designed for penetration testers, security researchers, and bug bounty hunters to perform unified attack surface mapping without the overhead of heavy external tooling.
+A Python command-line tool that runs asynchronous TCP port checks and selected web/DNS reconnaissance modules. Its scan modules make network requests; use them only on systems you own or are explicitly authorized to assess.
 
----
+## Features
 
-## ⚡ Key Capabilities & Architecture
+- **TCP ports:** connect checks and best-effort service/banner identification.
+- **Subdomains:** DNS wordlist resolution with wildcard filtering and passive Certificate Transparency lookups through crt.sh when subdomain mode runs.
+- **Directories:** HTTP requests for wordlist paths and configured file extensions.
+- **Virtual hosts:** HTTP `Host` header requests compared with a baseline response.
+- **Concurrency and timeout controls:** asynchronous semaphores and configurable request timeouts.
+- **Reports:** JSON, HTML, and Markdown output from results already collected by the selected scans. HTML and Markdown are rendered locally and make no additional network requests.
 
-* **Engine Architecture (Phase 1):** Non-blocking I/O powered by Python's `asyncio` event loop and `asyncio.Semaphore` concurrency limiting. Zero thread context-switching overhead, low memory footprint.
-* **L4 Network & Port Scanner (Phase 2):** Fast asynchronous TCP connect scan with automatic service identification and banner grabbing.
-* **L7 Subdomain Discovery (Phase 3):** High-speed asynchronous DNS resolution, wildcard DNS false-positive mitigation, and passive OSINT integration via `crt.sh`.
-* **L7 Directory & File Fuzzer (Phase 4):** Concurrent HTTP fuzzing with `aiohttp.ClientSession` connection pooling, recursive discovery, and soft-404 filtering for common web paths.
-* **L7 Virtual Host (VHost) Enumerator (Phase 5):** HTTP `Host` header fuzzing with baseline response comparison and candidate disambiguation.
-* **Cross-Platform & Containerized:** Native compatibility across Windows, macOS, and Linux, plus official **Docker container** support.
-* **Unified Reporting (Phase 6):** Rich terminal tables with real-time feedback and exportable structured reports (JSON/HTML/Markdown).
+The directory and virtual-host modules are active HTTP scans. `--all` runs all four scan modules. With no scan mode selected, the CLI runs the default `top20` TCP port check.
 
----
+## Requirements and installation
 
-## 📁 Project Structure
+Python 3.9 or newer is required. Install runtime dependencies in a virtual environment:
+
+```bash
+python -m venv .venv
+# Linux/macOS:
+source .venv/bin/activate
+# Windows PowerShell:
+# .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+On systems where Python 3 is invoked as `python3`, use that command in place of `python`.
+For development and tests, also install `requirements-dev.txt`.
+
+## CLI
 
 ```text
-All-In-One-Recon/
-├── recon.py                # Main CLI entry point
-├── Dockerfile              # Cross-platform containerization definition
-├── .dockerignore           # Container build exclusions
-├── requirements.txt        # Core dependencies
-├── README.md               # Project documentation
-├── .gitignore              # Repository exclusions
-│
-├── core/                   # Engine internals
-│   ├── __init__.py
-│   ├── config.py           # Centralized configuration dataclass
-│   └── logger.py           # Terminal styling and Unicode-safe logging (Rich)
-│
-├── modules/                # Reconnaissance modules (Phases 2-5)
-│   ├── __init__.py
-│   ├── port_scanner.py     # (Phase 2: L4 Port Scanner & Banner Grabber)
-│   ├── subdomain_scanner.py# (Phase 3: DNS Brute-force & crt.sh)
-│   ├── dir_scanner.py      # (Phase 4: HTTP Directory Fuzzer)
-│   └── vhost_scanner.py    # (Phase 5: Virtual Host Enumerator)
-│
-└── wordlists/              # Built-in lightweight test wordlists
-    ├── common_subdomains.txt
-    ├── common_dirs.txt
-    └── common_vhosts.txt
+python recon.py --help
+python recon.py --man
+python recon.py --version
 ```
 
----
-
-## 🛠️ Installation & Execution
-
-The framework is 100% pure Python without OS-specific C bindings. It runs natively across **Windows, macOS, and Linux**, or via **Docker**.
-
-### Option A: Native Execution (Windows, macOS, Linux)
+Use a target that you are authorized to assess:
 
 ```bash
-# Clone the repository
-git clone https://github.com/Mnurplt/All-in-one-Recon-Tool.git
-cd All-in-one-Recon-Tool
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Run the scanner
-python recon.py -t scanme.nmap.org -p top20
+python recon.py -t <authorized-target> --ports 80,443
+python recon.py -t <authorized-target> --subdomains
+python recon.py -t <authorized-target> --dirs
+python recon.py -t <authorized-target> --vhosts
+python recon.py -t <authorized-target> --all --concurrency 100
 ```
 
-### Option B: Docker Container (Zero-Setup & Cross-Platform)
+`--ports` accepts `top20`, `top100`, comma-separated ports, and inclusive ranges (for example `80,443` or `8000-8100`). Ports must be in the TCP range 1–65535. Concurrency must be at least 1; values above 1000 are capped with a warning.
+
+Pass `-o`/`--output` to save results. JSON is the default; `.html`, `.md`, and `.markdown` extensions select HTML or Markdown automatically. `--format json|html|markdown` can select a format explicitly. The exporters only format the scan results already held by the program; they do not initiate network activity.
+
+## Tests
+
+Run the local, offline tests with:
 
 ```bash
-# Build the lightweight Docker image
-docker build -t recon-tool .
-
-# Run the container
-docker run --rm recon-tool -t scanme.nmap.org -p top20
-
-# Run with subdomains and save report to host machine
-docker run --rm -v $(pwd):/app/reports recon-tool -t python.org --subdomains -o reports/output.json
+python -m pytest
 ```
 
----
+They cover port-specification parsing, CLI help/version/manual behavior, target argument validation, and report rendering. The tests do not perform scans or send network traffic.
 
-## 💻 Quick Usage Examples
+## Repository layout
 
-```bash
-# Basic TCP port scan (Top 20 ports)
-python recon.py -t scanme.nmap.org -p top20
-
-# Scan custom ports with custom concurrency limit (100 parallel workers)
-python recon.py -t 192.168.1.1 -p 80,443,8080,8443 -c 100
-
-# Subdomain enumeration (DNS Brute-force + crt.sh OSINT + Wildcard Filter)
-python recon.py -t python.org --subdomains
-
-# Run all enumeration modules and export JSON report
-python recon.py -t example.com --all -o report.json
+```text
+core/       Configuration, logging, help text, and report renderers
+modules/    Port, subdomain, directory, and virtual-host scan modules
+wordlists/  Built-in subdomain and virtual-host candidates
+tests/      Offline parser, CLI, and report tests
+recon.py    CLI entry point and scan orchestration
 ```
-
----
-
-## 🛡️ Educational & Defensive Notes
-
-Developed as an in-depth security engineering internship project focusing on raw protocol understanding (TCP handshakes, DNS resolution, HTTP/1.1 pipelining) rather than relying on black-box external utilities.
