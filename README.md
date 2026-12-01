@@ -2,6 +2,8 @@
 
 ### ワイヤード・リコン
 
+[![Tests](https://github.com/Mnurplt/Wired-Recon/actions/workflows/tests.yml/badge.svg)](https://github.com/Mnurplt/Wired-Recon/actions/workflows/tests.yml)
+
 Wired Recon is a Python command-line tool for authorized network reconnaissance. It runs asynchronous TCP port checks and selected web/DNS modules. Scans make network requests; use them only on systems you own or are explicitly authorized to assess.
 
 ## Features
