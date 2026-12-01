@@ -55,16 +55,16 @@ def test_parse_ports_rejects_invalid_values(specification):
 @pytest.mark.parametrize(
     ("arguments", "expected_text"),
     [
-        (["--help"], "usage: NOVA Recon"),
+        (["--help"], "usage: ワイヤード・リコン (Wired Recon)"),
         (["--man"], "AUTHORIZED USE"),
-        (["--version"], "NOVA Recon 1.0.0"),
+        (["--version"], "ワイヤード・リコン (Wired Recon) 1.0.0"),
     ],
 )
 def test_cli_information_options_need_no_target(arguments, expected_text):
     completed = subprocess.run(
         [sys.executable, str(ROOT / "recon.py"), *arguments],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=10,
         check=False,
     )
@@ -72,25 +72,29 @@ def test_cli_information_options_need_no_target(arguments, expected_text):
     assert expected_text in completed.stdout
 
 
-def test_banner_displays_nova_recon_brand(monkeypatch):
+def test_banner_displays_wired_recon_brand_and_original_greeting(monkeypatch):
     output = StringIO()
     monkeypatch.setattr(
         logger_module,
         "console",
-        Console(file=output, force_terminal=False, width=60),
+        Console(file=output, force_terminal=True, color_system="standard", width=60),
     )
 
     logger_module.print_banner()
 
-    assert "NOVA" in output.getvalue()
-    assert "RECON" in output.getvalue()
+    assert "ワイヤード・リコン" in output.getvalue()
+    assert "(Wired Recon)" in output.getvalue()
+    assert "SIGNAL ONLINE" in output.getvalue()
+    assert "SESSION READY" in output.getvalue()
+    assert "\x1b[1;96m" in output.getvalue()
+    assert "\x1b[1;94m" in output.getvalue()
 
 
 def test_scan_arguments_still_require_target():
     completed = subprocess.run(
         [sys.executable, str(ROOT / "recon.py"), "--dirs"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=10,
         check=False,
     )
