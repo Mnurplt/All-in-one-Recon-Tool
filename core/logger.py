@@ -25,13 +25,14 @@ console = Console(highlight=False)
 def print_banner() -> None:
     """Display the Wired Recon terminal banner."""
     banner = (
-        "[bold bright_cyan]SIGNAL ONLINE[/bold bright_cyan] "
+        "[bold bright_cyan]WIRED RECON[/bold bright_cyan]\n"
+        "[bold cyan]ワイヤード・リコン[/bold cyan]\n\n"
+        "[bold bright_blue]SIGNAL ONLINE[/bold bright_blue] "
         "[dim cyan]//[/dim cyan] "
         "[bold bright_blue]SESSION READY[/bold bright_blue]"
     )
     panel = Panel(
         Text.from_markup(banner),
-        title="[bold bright_cyan]ワイヤード・リコン[/bold bright_cyan] [dim cyan](Wired Recon)[/dim cyan]",
         subtitle="[dim cyan]NETWORK SURFACE MAPPING[/dim cyan]",
         border_style="cyan",
         padding=(0, 1),
