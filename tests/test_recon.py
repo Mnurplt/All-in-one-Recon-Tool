@@ -89,7 +89,7 @@ def test_banner_displays_wired_recon_title_lockup_and_original_greeting(monkeypa
         i for i, line in enumerate(plain_lines) if "ワイヤード・リコン" in line
     )
     assert katakana_line == title_line + 1
-    assert any("SIGNAL ONLINE" in line and "SESSION READY" in line for line in plain_lines)
+    assert any("PRESENT SCAN // PRESENT RECON" in line for line in plain_lines)
     assert "\x1b[1;96m" in output.getvalue()
     assert "\x1b[1;94m" in output.getvalue()
 
