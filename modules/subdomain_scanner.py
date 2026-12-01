@@ -79,7 +79,7 @@ async def fetch_crtsh_subdomains(target: str, timeout: float = 8.0) -> Set[str]:
     """
     url = f"https://crt.sh/?q=%.{target}&output=json"
     discovered = set()
-    headers = {"User-Agent": "AllInOneRecon/1.0 (+https://github.com/Mnurplt/All-in-one-Recon-Tool)"}
+    headers = {"User-Agent": "WiredRecon/1.0 (+https://github.com/Mnurplt/Wired-Recon)"}
 
     try:
         async with aiohttp.ClientSession() as session:
