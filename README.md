@@ -17,16 +17,23 @@ The directory and virtual-host modules are active HTTP scans. `--all` runs all f
 
 Python 3.9 or newer is required. Install runtime dependencies in a virtual environment:
 
+From the repository root on Linux or macOS:
+
 ```bash
-python -m venv .venv
-# Linux/macOS:
+python3 -m venv .venv
 source .venv/bin/activate
-# Windows PowerShell:
-# .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
-On systems where Python 3 is invoked as `python3`, use that command in place of `python`.
+In Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+The Linux `python3` executable is provided by the operating system. A system-level `python` alias (for example, the distro's `python-is-python3` package) is optional and is not a project dependency; after activating the virtual environment, use its `python` command as shown above.
 For development and tests, also install `requirements-dev.txt`.
 
 ## CLI
