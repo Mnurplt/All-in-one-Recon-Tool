@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from rich.console import Console
+from rich.text import Text
 
 import recon
 import core.logger as logger_module
@@ -55,9 +56,9 @@ def test_parse_ports_rejects_invalid_values(specification):
 @pytest.mark.parametrize(
     ("arguments", "expected_text"),
     [
-        (["--help"], "usage: ワイヤード・リコン (Wired Recon)"),
+        (["--help"], "usage: WIRED RECON (ワイヤード・リコン)"),
         (["--man"], "AUTHORIZED USE"),
-        (["--version"], "ワイヤード・リコン (Wired Recon) 1.0.0"),
+        (["--version"], "WIRED RECON (ワイヤード・リコン) 1.0.0"),
     ],
 )
 def test_cli_information_options_need_no_target(arguments, expected_text):
@@ -72,7 +73,7 @@ def test_cli_information_options_need_no_target(arguments, expected_text):
     assert expected_text in completed.stdout
 
 
-def test_banner_displays_wired_recon_brand_and_original_greeting(monkeypatch):
+def test_banner_displays_wired_recon_title_lockup_and_original_greeting(monkeypatch):
     output = StringIO()
     monkeypatch.setattr(
         logger_module,
@@ -82,10 +83,13 @@ def test_banner_displays_wired_recon_brand_and_original_greeting(monkeypatch):
 
     logger_module.print_banner()
 
-    assert "ワイヤード・リコン" in output.getvalue()
-    assert "(Wired Recon)" in output.getvalue()
-    assert "SIGNAL ONLINE" in output.getvalue()
-    assert "SESSION READY" in output.getvalue()
+    plain_lines = Text.from_ansi(output.getvalue()).plain.splitlines()
+    title_line = next(i for i, line in enumerate(plain_lines) if "WIRED RECON" in line)
+    katakana_line = next(
+        i for i, line in enumerate(plain_lines) if "ワイヤード・リコン" in line
+    )
+    assert katakana_line == title_line + 1
+    assert any("SIGNAL ONLINE" in line and "SESSION READY" in line for line in plain_lines)
     assert "\x1b[1;96m" in output.getvalue()
     assert "\x1b[1;94m" in output.getvalue()
 

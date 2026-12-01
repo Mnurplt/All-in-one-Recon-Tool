@@ -1,6 +1,6 @@
-# ワイヤード・リコン (Wired Recon)
+# WIRED RECON (ワイヤード・リコン)
 
-ワイヤード・リコン (Wired Recon) is a Python command-line tool that runs asynchronous TCP port checks and selected web/DNS reconnaissance modules. Its scan modules make network requests; use them only on systems you own or are explicitly authorized to assess.
+WIRED RECON (ワイヤード・リコン) is a Python command-line tool that runs asynchronous TCP port checks and selected web/DNS reconnaissance modules. Its scan modules make network requests; use them only on systems you own or are explicitly authorized to assess.
 
 ## Features
 
