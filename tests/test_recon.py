@@ -1,11 +1,15 @@
 import asyncio
 import subprocess
 import sys
+from io import StringIO
 from pathlib import Path
 
 import pytest
+from rich.console import Console
+from rich.text import Text
 
 import recon
+import core.logger as logger_module
 from recon import _normalize_concurrency, parse_ports
 
 
@@ -52,16 +56,16 @@ def test_parse_ports_rejects_invalid_values(specification):
 @pytest.mark.parametrize(
     ("arguments", "expected_text"),
     [
-        (["--help"], "usage: recon.py"),
+        (["--help"], "usage: WIRED RECON (ワイヤード・リコン)"),
         (["--man"], "AUTHORIZED USE"),
-        (["--version"], "recon.py 1.0.0"),
+        (["--version"], "WIRED RECON (ワイヤード・リコン) 1.0.0"),
     ],
 )
 def test_cli_information_options_need_no_target(arguments, expected_text):
     completed = subprocess.run(
         [sys.executable, str(ROOT / "recon.py"), *arguments],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=10,
         check=False,
     )
@@ -69,11 +73,32 @@ def test_cli_information_options_need_no_target(arguments, expected_text):
     assert expected_text in completed.stdout
 
 
+def test_banner_displays_wired_recon_title_lockup_and_original_greeting(monkeypatch):
+    output = StringIO()
+    monkeypatch.setattr(
+        logger_module,
+        "console",
+        Console(file=output, force_terminal=True, color_system="truecolor", width=60),
+    )
+
+    logger_module.print_banner()
+
+    plain_lines = Text.from_ansi(output.getvalue()).plain.splitlines()
+    title_line = next(i for i, line in enumerate(plain_lines) if "WIRED RECON" in line)
+    katakana_line = next(
+        i for i, line in enumerate(plain_lines) if "ワイヤード・リコン" in line
+    )
+    assert katakana_line == title_line + 1
+    assert any("PRESENT SCAN // PRESENT RECON" in line for line in plain_lines)
+    assert "38;2;199;228;242m" in output.getvalue()
+    assert "38;2;195;202;232m" in output.getvalue()
+
+
 def test_scan_arguments_still_require_target():
     completed = subprocess.run(
         [sys.executable, str(ROOT / "recon.py"), "--dirs"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=10,
         check=False,
     )

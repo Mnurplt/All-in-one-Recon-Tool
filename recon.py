@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-All-In-One Recon Framework
+WIRED RECON (ワイヤード・リコン)
 Author: Nur & AI Co-Engineer
 Purpose: Asynchronous Network & Web Attack Surface Discovery
 """
@@ -115,8 +115,8 @@ def _normalize_concurrency(value: int) -> int:
 def build_cli_parser() -> argparse.ArgumentParser:
     """Builds the command-line argument parser."""
     parser = argparse.ArgumentParser(
-        prog="recon.py",
-        description="All-In-One Network & Web Reconnaissance Tool",
+        prog="WIRED RECON (ワイヤード・リコン)",
+        description="WIRED RECON (ワイヤード・リコン): asynchronous network and web reconnaissance.",
         formatter_class=argparse.HelpFormatter,
     )
     parser.add_argument(
