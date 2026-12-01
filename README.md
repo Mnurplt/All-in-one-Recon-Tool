@@ -1,6 +1,6 @@
-# NOVA Recon
+# ワイヤード・リコン (Wired Recon)
 
-NOVA Recon is a Python command-line tool that runs asynchronous TCP port checks and selected web/DNS reconnaissance modules. Its scan modules make network requests; use them only on systems you own or are explicitly authorized to assess.
+ワイヤード・リコン (Wired Recon) is a Python command-line tool that runs asynchronous TCP port checks and selected web/DNS reconnaissance modules. Its scan modules make network requests; use them only on systems you own or are explicitly authorized to assess.
 
 ## Features
 

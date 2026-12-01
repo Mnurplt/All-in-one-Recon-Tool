@@ -23,13 +23,17 @@ console = Console(highlight=False)
 
 
 def print_banner() -> None:
-    """Display the NOVA Recon terminal banner."""
-    banner = "[bold blue]NETWORK + WEB SURFACE MAPPING[/bold blue]"
+    """Display the Wired Recon terminal banner."""
+    banner = (
+        "[bold bright_cyan]SIGNAL ONLINE[/bold bright_cyan] "
+        "[dim cyan]//[/dim cyan] "
+        "[bold bright_blue]SESSION READY[/bold bright_blue]"
+    )
     panel = Panel(
         Text.from_markup(banner),
-        title="[bold cyan]NOVA[/bold cyan] [bold magenta]//[/bold magenta] [bold blue]RECON[/bold blue]",
-        subtitle="[bold magenta]SYSTEMS ONLINE[/bold magenta]",
-        border_style="bright_blue",
+        title="[bold bright_cyan]ワイヤード・リコン[/bold bright_cyan] [dim cyan](Wired Recon)[/dim cyan]",
+        subtitle="[dim cyan]NETWORK SURFACE MAPPING[/dim cyan]",
+        border_style="cyan",
         padding=(0, 1),
         expand=False,
     )
