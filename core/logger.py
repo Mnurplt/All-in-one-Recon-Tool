@@ -25,16 +25,16 @@ console = Console(highlight=False)
 def print_banner() -> None:
     """Display the Wired Recon terminal banner."""
     banner = (
-        "[bold bright_cyan]WIRED RECON[/bold bright_cyan]\n"
-        "[bold cyan]ワイヤード・リコン[/bold cyan]\n\n"
-        "[bold bright_blue]PRESENT SCAN[/bold bright_blue] "
-        "[dim cyan]//[/dim cyan] "
-        "[bold bright_blue]PRESENT RECON[/bold bright_blue]"
+        "[bold #c7e4f2]WIRED RECON[/bold #c7e4f2]\n"
+        "[bold #c3cae8]ワイヤード・リコン[/bold #c3cae8]\n\n"
+        "[bold #c6d5e9]PRESENT SCAN[/bold #c6d5e9] "
+        "[dim #aeb9d5]//[/dim #aeb9d5] "
+        "[bold #c6d5e9]PRESENT RECON[/bold #c6d5e9]"
     )
     panel = Panel(
         Text.from_markup(banner),
-        subtitle="[dim cyan]NETWORK SURFACE MAPPING[/dim cyan]",
-        border_style="cyan",
+        subtitle="[dim #a2b9cb]NETWORK SURFACE MAPPING[/dim #a2b9cb]",
+        border_style="#9bbbd0",
         padding=(0, 1),
         expand=False,
     )

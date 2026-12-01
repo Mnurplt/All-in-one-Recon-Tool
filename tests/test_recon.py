@@ -78,7 +78,7 @@ def test_banner_displays_wired_recon_title_lockup_and_original_greeting(monkeypa
     monkeypatch.setattr(
         logger_module,
         "console",
-        Console(file=output, force_terminal=True, color_system="standard", width=60),
+        Console(file=output, force_terminal=True, color_system="truecolor", width=60),
     )
 
     logger_module.print_banner()
@@ -90,8 +90,8 @@ def test_banner_displays_wired_recon_title_lockup_and_original_greeting(monkeypa
     )
     assert katakana_line == title_line + 1
     assert any("PRESENT SCAN // PRESENT RECON" in line for line in plain_lines)
-    assert "\x1b[1;96m" in output.getvalue()
-    assert "\x1b[1;94m" in output.getvalue()
+    assert "38;2;199;228;242m" in output.getvalue()
+    assert "38;2;195;202;232m" in output.getvalue()
 
 
 def test_scan_arguments_still_require_target():
