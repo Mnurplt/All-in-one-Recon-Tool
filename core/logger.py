@@ -27,9 +27,9 @@ def print_banner() -> None:
     banner = (
         "[bold bright_cyan]WIRED RECON[/bold bright_cyan]\n"
         "[bold cyan]ワイヤード・リコン[/bold cyan]\n\n"
-        "[bold bright_blue]SIGNAL ONLINE[/bold bright_blue] "
+        "[bold bright_blue]PRESENT SCAN[/bold bright_blue] "
         "[dim cyan]//[/dim cyan] "
-        "[bold bright_blue]SESSION READY[/bold bright_blue]"
+        "[bold bright_blue]PRESENT RECON[/bold bright_blue]"
     )
     panel = Panel(
         Text.from_markup(banner),
