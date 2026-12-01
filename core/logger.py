@@ -23,19 +23,15 @@ console = Console(highlight=False)
 
 
 def print_banner() -> None:
-    """Displays the tool banner with metadata."""
-    banner = (
-        "[bold cyan]   ___  __   __    _____       ____  ____   ___  ___  _  _ [/bold cyan]\n"
-        "[bold cyan]  / _ \\/ /  / /   /  _/____   / __ \\/ __/  / _ \\/ _ \\| \\| |[/bold cyan]\n"
-        "[bold blue] / __ / /__/ /__ _/ / /___/  / /_/ / _/   / , _/ // /| .` |[/bold blue]\n"
-        "[bold magenta]/_/ |_/____/____/___/       /_____/___/  /_/|_|\\___/ |_|\\_|[/bold magenta]\n"
-    )
-    
+    """Display the NOVA Recon terminal banner."""
+    banner = "[bold blue]NETWORK + WEB SURFACE MAPPING[/bold blue]"
     panel = Panel(
         Text.from_markup(banner),
-        subtitle="[bold white]All-In-One Network & Web Recon Engine (Async Python)[/bold white]",
+        title="[bold cyan]NOVA[/bold cyan] [bold magenta]//[/bold magenta] [bold blue]RECON[/bold blue]",
+        subtitle="[bold magenta]SYSTEMS ONLINE[/bold magenta]",
         border_style="bright_blue",
-        padding=(0, 2),
+        padding=(0, 1),
+        expand=False,
     )
     console.print(panel)
 

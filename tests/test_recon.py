@@ -1,11 +1,14 @@
 import asyncio
 import subprocess
 import sys
+from io import StringIO
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 
 import recon
+import core.logger as logger_module
 from recon import _normalize_concurrency, parse_ports
 
 
@@ -52,9 +55,9 @@ def test_parse_ports_rejects_invalid_values(specification):
 @pytest.mark.parametrize(
     ("arguments", "expected_text"),
     [
-        (["--help"], "usage: recon.py"),
+        (["--help"], "usage: NOVA Recon"),
         (["--man"], "AUTHORIZED USE"),
-        (["--version"], "recon.py 1.0.0"),
+        (["--version"], "NOVA Recon 1.0.0"),
     ],
 )
 def test_cli_information_options_need_no_target(arguments, expected_text):
@@ -67,6 +70,20 @@ def test_cli_information_options_need_no_target(arguments, expected_text):
     )
     assert completed.returncode == 0
     assert expected_text in completed.stdout
+
+
+def test_banner_displays_nova_recon_brand(monkeypatch):
+    output = StringIO()
+    monkeypatch.setattr(
+        logger_module,
+        "console",
+        Console(file=output, force_terminal=False, width=60),
+    )
+
+    logger_module.print_banner()
+
+    assert "NOVA" in output.getvalue()
+    assert "RECON" in output.getvalue()
 
 
 def test_scan_arguments_still_require_target():
