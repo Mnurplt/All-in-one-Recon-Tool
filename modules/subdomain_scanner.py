@@ -181,14 +181,14 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
     
     # Step 1: Configure Custom Async Resolver
     resolver = create_async_resolver(config.dns_servers, timeout=config.timeout)
-    log_info(f"Target Domain: [bold white]{target}[/bold white]")
-    log_info(f"DNS Servers: [bold cyan]{', '.join(config.dns_servers)}[/bold cyan]")
+    log_info(f"Target Domain: [bold #d6dbe2]{target}[/bold #d6dbe2]")
+    log_info(f"DNS Servers: [bold #75c1c9]{', '.join(config.dns_servers)}[/bold #75c1c9]")
 
     # Step 2: Wildcard DNS Detection
     log_info("Testing for Wildcard DNS configuration...")
     wildcard_ips = await detect_wildcard(target, resolver)
     if wildcard_ips:
-        log_warn(f"Wildcard DNS DETECTED! *.{target} resolves to: [bold yellow]{', '.join(wildcard_ips)}[/bold yellow]")
+        log_warn(f"Wildcard DNS DETECTED! *.{target} resolves to: [bold #d9bb6f]{', '.join(wildcard_ips)}[/bold #d9bb6f]")
         log_warn("False-positive filter active: Any result mapping exclusively to these IPs will be discarded.")
     else:
         log_success("Wildcard DNS is NOT active. DNS resolution results are distinct.")
@@ -196,17 +196,17 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
     # Step 3: Passive OSINT via crt.sh
     passive_subs = set()
     if config.enable_crtsh:
-        log_info("Harvesting SSL/TLS Certificate Transparency logs from [bold cyan]crt.sh[/bold cyan]...")
+        log_info("Harvesting SSL/TLS Certificate Transparency logs from [bold #75c1c9]crt.sh[/bold #75c1c9]...")
         passive_subs = await fetch_crtsh_subdomains(target)
         if passive_subs:
-            log_success(f"Discovered [bold green]{len(passive_subs)}[/bold green] candidate subdomains from crt.sh (Passive OSINT).")
+            log_success(f"Discovered [bold #83bd93]{len(passive_subs)}[/bold #83bd93] candidate subdomains from crt.sh (Passive OSINT).")
         else:
             log_info("No candidate subdomains retrieved from crt.sh.")
 
     # Step 4: Prepare Active Wordlist Targets
     words = load_subdomain_wordlist(config.subdomain_wordlist)
     active_candidates = {f"{word}.{target}" for word in words}
-    log_info(f"Loaded [bold cyan]{len(active_candidates)}[/bold cyan] words from wordlist: [dim]{config.subdomain_wordlist.name}[/dim]")
+    log_info(f"Loaded [bold #75c1c9]{len(active_candidates)}[/bold #75c1c9] words from wordlist: [#87939f]{config.subdomain_wordlist.name}[/#87939f]")
 
     # Step 5: Merge Candidate Pools with Source Tracking
     candidate_sources = {}
@@ -219,7 +219,7 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
             candidate_sources[sub] = "DNS Brute-force"
 
     all_candidates = list(candidate_sources.keys())
-    log_info(f"Total unique subdomains to interrogate: [bold white]{len(all_candidates)}[/bold white]")
+    log_info(f"Total unique subdomains to interrogate: [bold #d6dbe2]{len(all_candidates)}[/bold #d6dbe2]")
 
     # Step 6: Asynchronous Interrogation with Semaphore
     semaphore = asyncio.Semaphore(config.concurrency_limit)
@@ -228,12 +228,12 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
-        BarColumn(complete_style="cyan", finished_style="green"),
-        TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+        BarColumn(complete_style="#75c1c9", finished_style="#83bd93"),
+        TextColumn("[#8ab6d3]{task.percentage:>3.0f}%"),
         TimeRemainingColumn(),
         console=console,
     ) as progress:
-        task = progress.add_task("[cyan]Resolving subdomains...", total=len(all_candidates))
+        task = progress.add_task("[#75c1c9]Resolving subdomains...", total=len(all_candidates))
 
         async def worker(sub: str):
             source = candidate_sources[sub]
@@ -253,7 +253,7 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
 
             if result:
                 discovered_results.append(result)
-                log_success(f"Discovered: [bold green]{result.subdomain}[/bold green] -> [yellow]{', '.join(result.ips)}[/yellow] [dim]({result.source})[/dim]")
+                log_success(f"Discovered: [bold #83bd93]{result.subdomain}[/bold #83bd93] -> [#d9bb6f]{', '.join(result.ips)}[/#d9bb6f] [#87939f]({result.source})[/#87939f]")
 
         await asyncio.gather(*(worker(sub) for sub in all_candidates))
 
@@ -268,15 +268,15 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
     for r in discovered_results:
         cname_display = r.cnames[0] if r.cnames else "-"
         table.add_row(
-            f"[bold green]{r.subdomain}[/bold green]",
+            f"[bold #83bd93]{r.subdomain}[/bold #83bd93]",
             ", ".join(r.ips),
-            f"[dim]{cname_display}[/dim]",
-            f"[cyan]{r.source}[/cyan]",
+            f"[#87939f]{cname_display}[/#87939f]",
+            f"[#75c1c9]{r.source}[/#75c1c9]",
             f"{r.latency_ms} ms",
         )
 
     console.print()
     console.print(table)
-    log_info(f"Subdomain enumeration complete: [bold green]{len(discovered_results)}[/bold green] live subdomains verified.\n")
+    log_info(f"Subdomain enumeration complete: [bold #83bd93]{len(discovered_results)}[/bold #83bd93] live subdomains verified.\n")
 
     return discovered_results

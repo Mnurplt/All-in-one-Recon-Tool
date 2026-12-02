@@ -100,8 +100,37 @@ def test_banner_displays_original_wired_recon_layout(monkeypatch):
     assert "38;2;195;202;232m" in output.getvalue()
 
 
-def test_startup_animation_only_runs_once_for_user(monkeypatch, tmp_path):
-    marker = tmp_path / ".wired-recon" / "first-scan-animation-seen"
+def test_loggers_use_consistent_muted_rgb_palette(monkeypatch):
+    output = StringIO()
+    monkeypatch.setattr(
+        logger_module,
+        "console",
+        Console(
+            file=output,
+            force_terminal=True,
+            color_system="truecolor",
+        ),
+    )
+
+    logger_module.log_info("info")
+    logger_module.log_success("success")
+    logger_module.log_warn("warning")
+    logger_module.log_error("error")
+    logger_module.log_status("ports")
+
+    rendered = output.getvalue()
+    for rgb in (
+        "138;182;211",
+        "131;189;147",
+        "217;187;111",
+        "217;130;139",
+        "215;156;199",
+    ):
+        assert f"38;2;{rgb}m" in rendered
+
+
+def test_startup_animation_only_runs_once_for_terminal_session(monkeypatch, tmp_path):
+    marker = tmp_path / "session-marker"
     animation_calls = []
     monkeypatch.setattr(logger_module, "_startup_animation_marker", lambda: marker)
     monkeypatch.setattr(logger_module, "_animate_startup", lambda: animation_calls.append(True))
@@ -116,6 +145,15 @@ def test_startup_animation_only_runs_once_for_user(monkeypatch, tmp_path):
 
     assert animation_calls == [True]
     assert marker.is_file()
+
+
+def test_startup_marker_changes_between_terminal_sessions(monkeypatch, tmp_path):
+    monkeypatch.setattr(logger_module.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setenv("WT_SESSION", "terminal-one")
+    first_marker = logger_module._startup_animation_marker()
+    monkeypatch.setenv("WT_SESSION", "terminal-two")
+
+    assert logger_module._startup_animation_marker() != first_marker
 
 
 def test_startup_animation_renders_falling_binary(monkeypatch):
@@ -156,16 +194,37 @@ def test_startup_animation_renders_falling_binary(monkeypatch):
     assert captured_frames[0] != captured_frames[-1]
 
 
-def test_scan_arguments_still_require_target():
+def test_target_is_required_when_stdin_is_non_interactive():
     completed = subprocess.run(
         [sys.executable, str(ROOT / "recon.py"), "--dirs"],
+        input="",
         capture_output=True,
         encoding="utf-8",
         timeout=10,
         check=False,
     )
     assert completed.returncode == 2
-    assert "required: -t/--target" in completed.stderr
+    assert "Target input is unavailable" in completed.stderr
+
+
+def test_cli_prompts_for_target_when_omitted(monkeypatch):
+    async def offline_port_scan(config):
+        assert config.target == "authorized.example"
+        return []
+
+    banner_calls = []
+    monkeypatch.setattr(recon, "print_banner", lambda: banner_calls.append(True))
+    monkeypatch.setattr(
+        recon.console,
+        "input",
+        lambda _prompt: "authorized.example",
+    )
+    monkeypatch.setattr(recon, "run_port_scan", offline_port_scan)
+    monkeypatch.setattr(sys, "argv", ["recon.py", "--ports", "1"])
+
+    asyncio.run(recon.main_async())
+
+    assert banner_calls == [True]
 
 
 def test_concurrency_is_bounded_with_a_warning(monkeypatch):

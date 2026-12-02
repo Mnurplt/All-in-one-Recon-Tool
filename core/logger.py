@@ -3,7 +3,10 @@ Logger and terminal output styling using Rich.
 Provides standardized, color-coded logging and progress tracking.
 Includes Windows CP1254/UTF-8 terminal compatibility.
 """
+import hashlib
+import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Optional
@@ -21,7 +24,7 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-# Shared rich console instance configured for clean output
+# Shared Rich console instance configured for clean output
 console = Console(highlight=False)
 
 
@@ -72,7 +75,33 @@ def _animate_startup() -> None:
 
 
 def _startup_animation_marker() -> Path:
-    return Path.home() / ".wired-recon" / "first-scan-animation-seen"
+    session_id = next(
+        (
+            os.environ[name]
+            for name in (
+                "WT_SESSION",
+                "TERM_SESSION_ID",
+                "TMUX_PANE",
+                "WEZTERM_PANE",
+                "KITTY_WINDOW_ID",
+            )
+            if os.environ.get(name)
+        ),
+        "",
+    )
+    if not session_id and os.name == "nt":
+        import ctypes
+
+        console_handle = ctypes.windll.kernel32.GetConsoleWindow()
+        if console_handle:
+            session_id = f"windows-console-{console_handle}"
+    if not session_id and hasattr(os, "getsid"):
+        session_id = f"process-session-{os.getsid(0)}"
+    if not session_id:
+        session_id = f"parent-{os.getppid()}"
+
+    session_hash = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:20]
+    return Path(tempfile.gettempdir()) / "wired-recon" / f"startup-{session_hash}"
 
 
 def _animate_startup_once() -> None:
@@ -87,7 +116,7 @@ def _animate_startup_once() -> None:
         return
     except OSError as exc:
         console.print(
-            f"[yellow]Could not save first-run animation state: {exc}[/yellow]"
+            f"[#d9bb6f]Could not save first-run animation state: {exc}[/#d9bb6f]"
         )
 
     _animate_startup()
@@ -116,32 +145,45 @@ def print_banner() -> None:
 
 def log_info(message: str) -> None:
     """Informational message [ * ]"""
-    console.print(f"[bold blue][*][/bold blue] {message}")
+    console.print(f"[bold #8ab6d3][*][/bold #8ab6d3] {message}")
 
 
 def log_success(message: str) -> None:
     """Success / finding message [ + ]"""
-    console.print(f"[bold green][+][/bold green] [green]{message}[/green]")
+    console.print(
+        f"[bold #83bd93][+][/bold #83bd93] [#83bd93]{message}[/#83bd93]"
+    )
 
 
 def log_warn(message: str) -> None:
     """Warning message [ ! ]"""
-    console.print(f"[bold yellow][!][/bold yellow] [yellow]{message}[/yellow]")
+    console.print(
+        f"[bold #d9bb6f][!][/bold #d9bb6f] [#d9bb6f]{message}[/#d9bb6f]"
+    )
 
 
 def log_error(message: str) -> None:
     """Error message [ - ]"""
-    console.print(f"[bold red][-][/bold red] [red]{message}[/red]")
+    console.print(
+        f"[bold #d9828b][-][/bold #d9828b] [#d9828b]{message}[/#d9828b]"
+    )
 
 
 def log_status(section_name: str) -> None:
     """Visual section separator"""
-    console.print(f"\n[bold magenta]━━━ 🔍 {section_name.upper()} ━━━[/bold magenta]")
+    console.print(
+        f"\n[bold #d79cc7]━━━ 🔍 {section_name.upper()} ━━━[/bold #d79cc7]"
+    )
 
 
 def create_table(title: str, columns: list[str]) -> Table:
     """Helper to create standardized rich tables."""
-    table = Table(title=title, show_header=True, header_style="bold cyan", border_style="dim")
+    table = Table(
+        title=title,
+        show_header=True,
+        header_style="bold #75c1c9",
+        border_style="#77828c",
+    )
     for col in columns:
         table.add_column(col)
     return table

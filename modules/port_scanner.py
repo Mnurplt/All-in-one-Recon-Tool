@@ -182,15 +182,15 @@ async def run_port_scan(config: ReconConfig) -> List[PortScanResult]:
     log_status("Port Scanning & Service Enumeration (L4)")
     
     # Step 1: Resolve Target to IP
-    log_info(f"Resolving hostname: [bold white]{config.target}[/bold white]...")
+    log_info(f"Resolving hostname: [bold #d6dbe2]{config.target}[/bold #d6dbe2]...")
     target_ip = await resolve_target(config.target)
     if not target_ip:
         log_error(f"Could not resolve target '{config.target}'. Aborting port scan.")
         return []
         
     config.target_ip = target_ip
-    log_success(f"Resolved target to IP: [bold yellow]{target_ip}[/bold yellow]")
-    log_info(f"Starting scan of [bold cyan]{len(config.ports)}[/bold cyan] ports (Concurrency: {config.concurrency_limit})...")
+    log_success(f"Resolved target to IP: [bold #d9bb6f]{target_ip}[/bold #d9bb6f]")
+    log_info(f"Starting scan of [bold #75c1c9]{len(config.ports)}[/bold #75c1c9] ports (Concurrency: {config.concurrency_limit})...")
 
     # Step 2: Initialize Semaphore and Tasks
     semaphore = asyncio.Semaphore(config.concurrency_limit)
@@ -200,12 +200,12 @@ async def run_port_scan(config: ReconConfig) -> List[PortScanResult]:
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
-        BarColumn(complete_style="cyan", finished_style="green"),
-        TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
+        BarColumn(complete_style="#75c1c9", finished_style="#83bd93"),
+        TextColumn("[#8ab6d3]{task.percentage:>3.0f}%"),
         TimeRemainingColumn(),
         console=console,
     ) as progress:
-        task = progress.add_task("[cyan]Scanning TCP ports...", total=len(config.ports))
+        task = progress.add_task("[#75c1c9]Scanning TCP ports...", total=len(config.ports))
         
         async def worker(port: int):
             result = await scan_single_port(
@@ -218,7 +218,7 @@ async def run_port_scan(config: ReconConfig) -> List[PortScanResult]:
             progress.advance(task)
             if result and result.state == "open":
                 open_ports.append(result)
-                log_success(f"Port [bold green]{result.port}/TCP[/bold green] is OPEN ({result.service}) {f'-> [dim]{escape(result.banner)}[/dim]' if result.banner != '-' else ''}")
+                log_success(f"Port [bold #83bd93]{result.port}/TCP[/bold #83bd93] is OPEN ({result.service}) {f'-> [#87939f]{escape(result.banner)}[/#87939f]' if result.banner != '-' else ''}")
 
         # Fire all tasks concurrently
         await asyncio.gather(*(worker(port) for port in config.ports))
@@ -233,15 +233,15 @@ async def run_port_scan(config: ReconConfig) -> List[PortScanResult]:
     
     for r in open_ports:
         table.add_row(
-            f"[bold green]{r.port}/tcp[/bold green]",
-            f"[green]{r.state}[/green]",
-            f"[cyan]{r.service}[/cyan]",
-            f"[dim]{escape(r.banner)}[/dim]",
+            f"[bold #83bd93]{r.port}/tcp[/bold #83bd93]",
+            f"[#83bd93]{r.state}[/#83bd93]",
+            f"[#75c1c9]{r.service}[/#75c1c9]",
+            f"[#87939f]{escape(r.banner)}[/#87939f]",
             f"{r.latency_ms} ms",
         )
         
     console.print()
     console.print(table)
-    log_info(f"Scan complete: Discovered [bold green]{len(open_ports)}[/bold green] open ports out of {len(config.ports)} scanned.\n")
+    log_info(f"Scan complete: Discovered [bold #83bd93]{len(open_ports)}[/bold #83bd93] open ports out of {len(config.ports)} scanned.\n")
     
     return open_ports

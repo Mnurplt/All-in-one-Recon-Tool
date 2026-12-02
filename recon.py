@@ -139,8 +139,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-t", "--target",
         type=str,
-        required=True,
-        help="Target domain or IP address (e.g. example.com or 192.168.1.50)",
+        help="Target domain or IP address; prompted interactively if omitted",
     )
     
     # Scan modes
@@ -226,6 +225,18 @@ async def main_async() -> None:
     if args.timeout <= 0:
         parser.error("--timeout must be greater than 0")
 
+    if args.target is None:
+        try:
+            args.target = console.input(
+                "[bold #8ab6d3]Target domain or IP (authorized only):[/] "
+            ).strip()
+        except EOFError:
+            parser.error(
+                "Target input is unavailable; pass --target in non-interactive runs."
+            )
+    if not args.target:
+        parser.error("Target cannot be empty.")
+
     # Validate and clean target (drop scheme and any path: 'https://example.com/a/b' -> 'example.com')
     target = args.target.strip().replace("http://", "").replace("https://", "").split("/")[0]
     if not target:
@@ -245,7 +256,7 @@ async def main_async() -> None:
             config.subdomain_wordlist = custom_wl
             config.dir_wordlist = custom_wl
             config.vhost_wordlist = custom_wl
-            log_info(f"Using custom wordlist: [bold white]{custom_wl}[/bold white]")
+            log_info(f"Using custom wordlist: [bold #d6dbe2]{custom_wl}[/bold #d6dbe2]")
         else:
             log_warn(f"Specified wordlist '{args.wordlist}' not found! Using built-in defaults.")
     
@@ -263,9 +274,9 @@ async def main_async() -> None:
             log_error(str(e))
             sys.exit(1)
         
-    log_info(f"Target: [bold white]{config.target}[/bold white]")
-    log_info(f"Concurrency Limit (Semaphore): [bold yellow]{config.concurrency_limit}[/bold yellow]")
-    log_info(f"Network Timeout: [bold yellow]{config.timeout}s[/bold yellow]")
+    log_info(f"Target: [bold #d6dbe2]{config.target}[/bold #d6dbe2]")
+    log_info(f"Concurrency Limit (Semaphore): [bold #d9bb6f]{config.concurrency_limit}[/bold #d9bb6f]")
+    log_info(f"Network Timeout: [bold #d9bb6f]{config.timeout}s[/bold #d9bb6f]")
     
     active_modes = []
     if should_scan_ports:
@@ -277,7 +288,7 @@ async def main_async() -> None:
     if should_scan_vhosts:
         active_modes.append("VHost Enumeration")
         
-    log_info(f"Active Scan Modules: [bold cyan]{', '.join(active_modes)}[/bold cyan]")
+    log_info(f"Active Scan Modules: [bold #75c1c9]{', '.join(active_modes)}[/bold #75c1c9]")
     
     scan_results = {
         "target": config.target,
@@ -313,7 +324,7 @@ async def main_async() -> None:
             else:
                 report = json.dumps(scan_results, indent=2, ensure_ascii=False)
             out_path.write_text(report, encoding="utf-8")
-            log_success(f"Results saved to: [bold white]{out_path.resolve()}[/bold white]")
+            log_success(f"Results saved to: [bold #d6dbe2]{out_path.resolve()}[/bold #d6dbe2]")
         except OSError as e:
             log_error(f"Could not write results to '{out_path}': {e}")
 
@@ -323,7 +334,7 @@ def main() -> None:
     try:
         asyncio.run(main_async())
     except KeyboardInterrupt:
-        console.print("\n[bold red][!] Scan aborted by user (Ctrl+C). Cleaning up tasks...[/bold red]")
+        console.print("\n[bold #d9828b][!] Scan aborted by user (Ctrl+C). Cleaning up tasks...[/bold #d9828b]")
         sys.exit(0)
 
 
