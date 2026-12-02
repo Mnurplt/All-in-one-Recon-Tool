@@ -48,6 +48,14 @@ python recon.py --man
 python recon.py --version
 ```
 
+Add `--no-banner` to skip the startup animation and banner for a run:
+
+```bash
+python recon.py -t <authorized-target> --ports 80,443 --no-banner
+```
+
+The full-screen 0/1 animation runs only on the first interactive scan for your user account; subsequent runs show the static banner. Remove `~/.wired-recon/first-scan-animation-seen` to play it again.
+
 Use a target that you are authorized to assess:
 
 ```bash

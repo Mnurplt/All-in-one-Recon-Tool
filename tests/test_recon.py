@@ -75,7 +75,7 @@ def test_cli_information_options_need_no_target(arguments, expected_text):
 
 def test_banner_displays_original_wired_recon_layout(monkeypatch):
     output = StringIO()
-    monkeypatch.setattr(logger_module, "_animate_startup", lambda: None)
+    monkeypatch.setattr(logger_module, "_animate_startup_once", lambda: None)
     monkeypatch.setattr(
         logger_module,
         "console",
@@ -98,6 +98,24 @@ def test_banner_displays_original_wired_recon_layout(monkeypatch):
     assert not any("o---o---o" in line for line in plain_lines)
     assert "38;2;199;228;242m" in output.getvalue()
     assert "38;2;195;202;232m" in output.getvalue()
+
+
+def test_startup_animation_only_runs_once_for_user(monkeypatch, tmp_path):
+    marker = tmp_path / ".wired-recon" / "first-scan-animation-seen"
+    animation_calls = []
+    monkeypatch.setattr(logger_module, "_startup_animation_marker", lambda: marker)
+    monkeypatch.setattr(logger_module, "_animate_startup", lambda: animation_calls.append(True))
+    monkeypatch.setattr(
+        logger_module,
+        "console",
+        Console(file=StringIO(), force_terminal=True, width=60, height=12),
+    )
+
+    logger_module._animate_startup_once()
+    logger_module._animate_startup_once()
+
+    assert animation_calls == [True]
+    assert marker.is_file()
 
 
 def test_startup_animation_renders_falling_binary(monkeypatch):
@@ -163,6 +181,40 @@ def test_concurrency_is_bounded_with_a_warning(monkeypatch):
 def test_concurrency_must_be_positive():
     with pytest.raises(ValueError, match="at least 1"):
         _normalize_concurrency(0)
+
+
+@pytest.mark.parametrize(
+    ("banner_arguments", "expected_banner_calls"),
+    [
+        ([], 1),
+        (["--no-banner"], 0),
+    ],
+)
+def test_cli_can_suppress_banner_without_scanning(
+    monkeypatch, banner_arguments, expected_banner_calls
+):
+    async def offline_port_scan(_config):
+        return []
+
+    banner_calls = []
+    monkeypatch.setattr(recon, "print_banner", lambda: banner_calls.append(True))
+    monkeypatch.setattr(recon, "run_port_scan", offline_port_scan)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "recon.py",
+            "-t",
+            "authorized.example",
+            "--ports",
+            "1",
+            *banner_arguments,
+        ],
+    )
+
+    asyncio.run(recon.main_async())
+
+    assert len(banner_calls) == expected_banner_calls
 
 
 @pytest.mark.parametrize(
