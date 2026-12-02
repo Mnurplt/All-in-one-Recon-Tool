@@ -4,10 +4,12 @@ Provides standardized, color-coded logging and progress tracking.
 Includes Windows CP1254/UTF-8 terminal compatibility.
 """
 import sys
+import time
 from typing import Optional
 from rich.console import Console
-from rich.table import Table
+from rich.live import Live
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 # Ensure UTF-8 output on Windows consoles to prevent charmap/CP1254 UnicodeEncodeErrors
@@ -22,8 +24,27 @@ if sys.platform == "win32":
 console = Console(highlight=False)
 
 
+def _animate_startup() -> None:
+    if not console.is_terminal:
+        return
+
+    with Live(console=console, transient=True, refresh_per_second=12) as live:
+        for percent in range(0, 101, 20):
+            filled = "=" * (percent // 10)
+            cursor = ">" if percent < 100 else ""
+            progress = (filled + cursor).ljust(10, ".")
+            dots = "." * (1 + (percent // 20) % 3)
+            frame = (
+                f"[bold #c6d5e9]PRESENT SCAN // PRESENT RECON {dots}[/bold #c6d5e9]\n"
+                f"[dim #9fcbe4][{progress}] {percent:3d}%[/dim #9fcbe4]"
+            )
+            live.update(Text.from_markup(frame))
+            time.sleep(0.11)
+
+
 def print_banner() -> None:
     """Display the Wired Recon terminal banner."""
+    _animate_startup()
     banner = (
         "[bold #c6d5e9]PRESENT SCAN // PRESENT RECON . . .[/bold #c6d5e9]\n\n"
         "[bold #9fcbe4]"

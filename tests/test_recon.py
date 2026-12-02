@@ -75,6 +75,7 @@ def test_cli_information_options_need_no_target(arguments, expected_text):
 
 def test_banner_displays_loading_line_network_emblem_and_wired_recon(monkeypatch):
     output = StringIO()
+    monkeypatch.setattr(logger_module.time, "sleep", lambda _: None)
     monkeypatch.setattr(
         logger_module,
         "console",
