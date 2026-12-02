@@ -28,36 +28,45 @@ def _animate_startup() -> None:
     if not console.is_terminal:
         return
 
-    width, height = 34, 8
+    width, height = console.size
+    width = max(1, width)
+    height = max(1, height)
+    trail_length = 6
+    stream_spacing = 12
     rain_colors = ("#527d9d", "#739fbe", "#9fcbe4", "#d9f1ff")
-    with Live(console=console, transient=True, refresh_per_second=14) as live:
-        for frame_number in range(12):
-            rain = [[("", 0) for _ in range(width)] for _ in range(height)]
+    with Live(
+        console=console,
+        transient=True,
+        refresh_per_second=14,
+        screen=True,
+    ) as live:
+        for frame_number in range(16):
+            rain = [[(" ", 0) for _ in range(width)] for _ in range(height)]
             for column in range(width):
-                head = (frame_number + column * 5) % (height + 4)
-                for trail in range(4):
-                    row = head - trail
-                    if 0 <= row < height:
-                        bit = "1" if (frame_number + column + trail) % 2 else "0"
-                        rain[row][column] = (bit, 4 - trail)
+                stream_count = (
+                    height + trail_length + stream_spacing - 1
+                ) // stream_spacing
+                for stream in range(stream_count):
+                    head = (
+                        stream * stream_spacing + column * 7 + frame_number * 2
+                    ) % (height + trail_length)
+                    for trail in range(trail_length):
+                        row = head - trail
+                        if 0 <= row < height:
+                            bit = "1" if (frame_number + column + stream + trail) % 2 else "0"
+                            intensity = trail_length - trail
+                            if intensity > rain[row][column][1]:
+                                rain[row][column] = (bit, intensity)
 
-            frame = Text.from_markup(
-                "[bold #c6d5e9]PRESENT SCAN // PRESENT RECON "
-                f"{'.' * (1 + frame_number % 3)}[/bold #c6d5e9]\n"
-            )
-            for row in rain:
-                for bit, intensity in row:
-                    frame.append(bit or " ", style=rain_colors[intensity - 1] if intensity else None)
-                frame.append("\n")
-
-            live.update(
-                Panel(
-                    frame,
-                    border_style="#9bbbd0",
-                    padding=(0, 1),
-                    expand=False,
+            frame = Text()
+            for row_index, row in enumerate(rain):
+                frame.append(
+                    "".join(bit for bit, _intensity in row),
+                    style=rain_colors[(frame_number + row_index) % len(rain_colors)],
                 )
-            )
+                if row_index < height - 1:
+                    frame.append("\n")
+            live.update(frame)
             time.sleep(0.09)
 
 
