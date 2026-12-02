@@ -108,7 +108,7 @@ async def probe_directory(
 async def run_dir_scan(config: ReconConfig) -> List[DirectoryResult]:
     """Run a lightweight directory fuzzing pass against the target."""
     log_status("Directory Fuzzing (L7 - HTTP)")
-    log_info(f"Target: [bold white]{config.target}[/bold white]")
+    log_info(f"Target: [bold #d6dbe2]{config.target}[/bold #d6dbe2]")
 
     words = load_dir_wordlist(config.dir_wordlist)
     if not words:
@@ -148,7 +148,7 @@ async def run_dir_scan(config: ReconConfig) -> List[DirectoryResult]:
                 )
                 if result:
                     results.append(result)
-                    log_success(f"Discovered: [bold green]{result.path}[/bold green] [dim]HTTP {result.status_code}[/dim]")
+                    log_success(f"Discovered: [bold #83bd93]{result.path}[/bold #83bd93] [#87939f]HTTP {result.status_code}[/#87939f]")
 
         await asyncio.gather(*(worker(c) for c in candidates))
 
@@ -160,13 +160,13 @@ async def run_dir_scan(config: ReconConfig) -> List[DirectoryResult]:
     )
     for item in results:
         table.add_row(
-            f"[bold green]{item.path}[/bold green]",
-            f"[cyan]{item.status_code}[/cyan]",
+            f"[bold #83bd93]{item.path}[/bold #83bd93]",
+            f"[#75c1c9]{item.status_code}[/#75c1c9]",
             f"{item.length} bytes",
-            f"[dim]{item.title}[/dim]",
+            f"[#87939f]{item.title}[/#87939f]",
         )
 
     console.print()
     console.print(table)
-    log_info(f"Directory scan complete: [bold green]{len(results)}[/bold green] candidate paths discovered.\n")
+    log_info(f"Directory scan complete: [bold #83bd93]{len(results)}[/bold #83bd93] candidate paths discovered.\n")
     return results

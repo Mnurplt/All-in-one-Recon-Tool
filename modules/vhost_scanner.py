@@ -97,7 +97,7 @@ async def probe_vhost(
 async def run_vhost_scan(config: ReconConfig) -> List[VhostResult]:
     """Enumerate possible virtual hosts for the target by varying the Host header."""
     log_status("Virtual Host Enumeration (L7 - Reverse Proxy)")
-    log_info(f"Target: [bold white]{config.target}[/bold white]")
+    log_info(f"Target: [bold #d6dbe2]{config.target}[/bold #d6dbe2]")
 
     words = load_vhost_wordlist(config.vhost_wordlist)
     seen = set()
@@ -128,7 +128,7 @@ async def run_vhost_scan(config: ReconConfig) -> List[VhostResult]:
                 )
                 if result:
                     results.append(result)
-                    log_success(f"Possible VHost: [bold green]{result.host}[/bold green] [dim]HTTP {result.status_code} ({result.note})[/dim]")
+                    log_success(f"Possible VHost: [bold #83bd93]{result.host}[/bold #83bd93] [#87939f]HTTP {result.status_code} ({result.note})[/#87939f]")
 
         await asyncio.gather(*(worker(candidate) for candidate in candidates))
 
@@ -140,13 +140,13 @@ async def run_vhost_scan(config: ReconConfig) -> List[VhostResult]:
     )
     for item in results:
         table.add_row(
-            f"[bold green]{item.host}[/bold green]",
-            f"[cyan]{item.status_code}[/cyan]",
+            f"[bold #83bd93]{item.host}[/bold #83bd93]",
+            f"[#75c1c9]{item.status_code}[/#75c1c9]",
             f"{item.length} bytes",
-            f"[dim]{item.note}[/dim]",
+            f"[#87939f]{item.note}[/#87939f]",
         )
 
     console.print()
     console.print(table)
-    log_info(f"VHost scan complete: [bold green]{len(results)}[/bold green] candidate virtual hosts discovered.\n")
+    log_info(f"VHost scan complete: [bold #83bd93]{len(results)}[/bold #83bd93] candidate virtual hosts discovered.\n")
     return results

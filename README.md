@@ -26,7 +26,7 @@ From the repository root on Linux or macOS:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
 
 In Windows PowerShell:
@@ -34,7 +34,7 @@ In Windows PowerShell:
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
 
 On Linux, `python3` is provided by the operating system. A system-level `python` alias (for example, the distro's `python-is-python3` package) is optional and is not a project dependency; after activating the virtual environment, use its `python` command as shown above.
@@ -43,27 +43,27 @@ For development and tests, also install `requirements-dev.txt`.
 ## CLI
 
 ```text
-python recon.py --help
-python recon.py --man
-python recon.py --version
+wired-recon --help
+wired-recon --man
+wired-recon --version
 ```
 
-Add `--no-banner` to skip the startup animation and banner for a run:
+Run `wired-recon` without arguments to see the startup banner and enter a target interactively. The default action is the `top20` TCP port check. You can also pass a target directly. Add `--no-banner` to skip the startup animation and banner for one run:
 
 ```bash
-python recon.py -t <authorized-target> --ports 80,443 --no-banner
+wired-recon -t <authorized-target> --ports 80,443 --no-banner
 ```
 
-The full-screen 0/1 animation runs only on the first interactive scan for your user account; subsequent runs show the static banner. Remove `~/.wired-recon/first-scan-animation-seen` to play it again.
+The full-screen 0/1 animation runs once on the first interactive launch in each terminal session. Further runs from that same terminal show the static banner; opening a new terminal session plays the animation again. `--no-banner` skips both the animation and banner for one run.
 
 Use a target that you are authorized to assess:
 
 ```bash
-python recon.py -t <authorized-target> --ports 80,443
-python recon.py -t <authorized-target> --subdomains
-python recon.py -t <authorized-target> --dirs
-python recon.py -t <authorized-target> --vhosts
-python recon.py -t <authorized-target> --all --concurrency 100
+wired-recon -t <authorized-target> --ports 80,443
+wired-recon -t <authorized-target> --subdomains
+wired-recon -t <authorized-target> --dirs
+wired-recon -t <authorized-target> --vhosts
+wired-recon -t <authorized-target> --all --concurrency 100
 ```
 
 `--ports` accepts `top20`, `top100`, comma-separated ports, and inclusive ranges (for example `80,443` or `8000-8100`). Ports must be in the TCP range 1–65535. Concurrency must be at least 1; values above 1000 are capped with a warning.
