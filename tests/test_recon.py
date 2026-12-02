@@ -73,7 +73,7 @@ def test_cli_information_options_need_no_target(arguments, expected_text):
     assert expected_text in completed.stdout
 
 
-def test_banner_displays_wired_recon_title_lockup_and_original_greeting(monkeypatch):
+def test_banner_displays_loading_line_network_emblem_and_wired_recon(monkeypatch):
     output = StringIO()
     monkeypatch.setattr(
         logger_module,
@@ -84,14 +84,19 @@ def test_banner_displays_wired_recon_title_lockup_and_original_greeting(monkeypa
     logger_module.print_banner()
 
     plain_lines = Text.from_ansi(output.getvalue()).plain.splitlines()
+    loading_line = next(
+        i for i, line in enumerate(plain_lines)
+        if "PRESENT SCAN // PRESENT RECON . . ." in line
+    )
+    emblem_line = next(i for i, line in enumerate(plain_lines) if "o---o---o" in line)
     title_line = next(i for i, line in enumerate(plain_lines) if "WIRED RECON" in line)
     katakana_line = next(
         i for i, line in enumerate(plain_lines) if "ワイヤード・リコン" in line
     )
+    assert loading_line < emblem_line < title_line
     assert katakana_line == title_line + 1
-    assert any("PRESENT SCAN // PRESENT RECON" in line for line in plain_lines)
-    assert "38;2;199;228;242m" in output.getvalue()
-    assert "38;2;195;202;232m" in output.getvalue()
+    assert "38;2;159;203;228m" in output.getvalue()
+    assert "38;2;198;213;233m" in output.getvalue()
 
 
 def test_scan_arguments_still_require_target():
