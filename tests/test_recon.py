@@ -73,9 +73,9 @@ def test_cli_information_options_need_no_target(arguments, expected_text):
     assert expected_text in completed.stdout
 
 
-def test_banner_displays_loading_line_network_emblem_and_wired_recon(monkeypatch):
+def test_banner_displays_original_wired_recon_layout(monkeypatch):
     output = StringIO()
-    monkeypatch.setattr(logger_module.time, "sleep", lambda _: None)
+    monkeypatch.setattr(logger_module, "_animate_startup", lambda: None)
     monkeypatch.setattr(
         logger_module,
         "console",
@@ -85,19 +85,47 @@ def test_banner_displays_loading_line_network_emblem_and_wired_recon(monkeypatch
     logger_module.print_banner()
 
     plain_lines = Text.from_ansi(output.getvalue()).plain.splitlines()
-    loading_line = next(
-        i for i, line in enumerate(plain_lines)
-        if "PRESENT SCAN // PRESENT RECON . . ." in line
-    )
-    emblem_line = next(i for i, line in enumerate(plain_lines) if "o---o---o" in line)
     title_line = next(i for i, line in enumerate(plain_lines) if "WIRED RECON" in line)
     katakana_line = next(
         i for i, line in enumerate(plain_lines) if "ワイヤード・リコン" in line
     )
-    assert loading_line < emblem_line < title_line
     assert katakana_line == title_line + 1
-    assert "38;2;159;203;228m" in output.getvalue()
-    assert "38;2;198;213;233m" in output.getvalue()
+    assert any("PRESENT SCAN // PRESENT RECON" in line for line in plain_lines)
+    assert not any("o---o---o" in line for line in plain_lines)
+    assert "38;2;199;228;242m" in output.getvalue()
+    assert "38;2;195;202;232m" in output.getvalue()
+
+
+def test_startup_animation_renders_falling_binary(monkeypatch):
+    captured_frames = []
+
+    class LiveCapture:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def update(self, frame):
+            captured_frames.append(frame.renderable.plain)
+
+    monkeypatch.setattr(logger_module, "Live", LiveCapture)
+    monkeypatch.setattr(logger_module.time, "sleep", lambda _: None)
+    monkeypatch.setattr(
+        logger_module,
+        "console",
+        Console(file=StringIO(), force_terminal=True, width=60),
+    )
+
+    logger_module._animate_startup()
+
+    assert len(captured_frames) == 12
+    assert all("PRESENT SCAN // PRESENT RECON" in frame for frame in captured_frames)
+    assert all("0" in frame and "1" in frame for frame in captured_frames)
+    assert captured_frames[0] != captured_frames[-1]
 
 
 def test_scan_arguments_still_require_target():

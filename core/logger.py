@@ -28,42 +28,52 @@ def _animate_startup() -> None:
     if not console.is_terminal:
         return
 
-    with Live(console=console, transient=True, refresh_per_second=12) as live:
-        for percent in range(0, 101, 20):
-            filled = "=" * (percent // 10)
-            cursor = ">" if percent < 100 else ""
-            progress = (filled + cursor).ljust(10, ".")
-            dots = "." * (1 + (percent // 20) % 3)
-            frame = (
-                f"[bold #c6d5e9]PRESENT SCAN // PRESENT RECON {dots}[/bold #c6d5e9]\n"
-                f"[dim #9fcbe4][{progress}] {percent:3d}%[/dim #9fcbe4]"
+    width, height = 34, 8
+    rain_colors = ("#527d9d", "#739fbe", "#9fcbe4", "#d9f1ff")
+    with Live(console=console, transient=True, refresh_per_second=14) as live:
+        for frame_number in range(12):
+            rain = [[("", 0) for _ in range(width)] for _ in range(height)]
+            for column in range(width):
+                head = (frame_number + column * 5) % (height + 4)
+                for trail in range(4):
+                    row = head - trail
+                    if 0 <= row < height:
+                        bit = "1" if (frame_number + column + trail) % 2 else "0"
+                        rain[row][column] = (bit, 4 - trail)
+
+            frame = Text.from_markup(
+                "[bold #c6d5e9]PRESENT SCAN // PRESENT RECON "
+                f"{'.' * (1 + frame_number % 3)}[/bold #c6d5e9]\n"
             )
-            live.update(Text.from_markup(frame))
-            time.sleep(0.11)
+            for row in rain:
+                for bit, intensity in row:
+                    frame.append(bit or " ", style=rain_colors[intensity - 1] if intensity else None)
+                frame.append("\n")
+
+            live.update(
+                Panel(
+                    frame,
+                    border_style="#9bbbd0",
+                    padding=(0, 1),
+                    expand=False,
+                )
+            )
+            time.sleep(0.09)
 
 
 def print_banner() -> None:
     """Display the Wired Recon terminal banner."""
     _animate_startup()
     banner = (
-        "[bold #c6d5e9]PRESENT SCAN // PRESENT RECON . . .[/bold #c6d5e9]\n\n"
-        "[bold #9fcbe4]"
-        "              .-========-.\n"
-        "          .--' o---o---o '--.\n"
-        "        .'   / \\  |  / \\    '.\n"
-        "       /  o---o--+-o---o--o   \\\n"
-        "      |      \\   |   /        |\n"
-        "      |   o---+--*--+---o      |\n"
-        "       \\     /   |   \\        /\n"
-        "        '.  o---o-+-o---o   .'\n"
-        "          '--._________.--.\n"
-        "[/bold #9fcbe4]\n"
         "[bold #c7e4f2]WIRED RECON[/bold #c7e4f2]\n"
-        "[bold #c3cae8]ワイヤード・リコン[/bold #c3cae8]"
+        "[bold #c3cae8]ワイヤード・リコン[/bold #c3cae8]\n\n"
+        "[bold #c6d5e9]PRESENT SCAN[/bold #c6d5e9] "
+        "[dim #aeb9d5]//[/dim #aeb9d5] "
+        "[bold #c6d5e9]PRESENT RECON[/bold #c6d5e9]"
     )
     panel = Panel(
         Text.from_markup(banner),
-        subtitle="[dim #a2b9cb]SIGNAL LINK ESTABLISHED[/dim #a2b9cb]",
+        subtitle="[dim #a2b9cb]NETWORK SURFACE MAPPING[/dim #a2b9cb]",
         border_style="#9bbbd0",
         padding=(0, 1),
         expand=False,
