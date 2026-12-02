@@ -130,6 +130,11 @@ def build_cli_parser() -> argparse.ArgumentParser:
         version=f"%(prog)s {VERSION}",
         help="Show version and exit",
     )
+    parser.add_argument(
+        "--no-banner",
+        action="store_true",
+        help="Skip the startup animation and banner",
+    )
     
     parser.add_argument(
         "-t", "--target",
@@ -212,7 +217,8 @@ async def main_async() -> None:
     parser = build_cli_parser()
     args = parser.parse_args()
 
-    print_banner()
+    if not args.no_banner:
+        print_banner()
     try:
         args.concurrency = _normalize_concurrency(args.concurrency)
     except ValueError as exc:

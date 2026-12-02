@@ -5,6 +5,7 @@ Includes Windows CP1254/UTF-8 terminal compatibility.
 """
 import sys
 import time
+from pathlib import Path
 from typing import Optional
 from rich.console import Console
 from rich.live import Live
@@ -70,9 +71,31 @@ def _animate_startup() -> None:
             time.sleep(0.09)
 
 
+def _startup_animation_marker() -> Path:
+    return Path.home() / ".wired-recon" / "first-scan-animation-seen"
+
+
+def _animate_startup_once() -> None:
+    if not console.is_terminal:
+        return
+
+    marker = _startup_animation_marker()
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch(exist_ok=False)
+    except FileExistsError:
+        return
+    except OSError as exc:
+        console.print(
+            f"[yellow]Could not save first-run animation state: {exc}[/yellow]"
+        )
+
+    _animate_startup()
+
+
 def print_banner() -> None:
     """Display the Wired Recon terminal banner."""
-    _animate_startup()
+    _animate_startup_once()
     banner = (
         "[bold #c7e4f2]WIRED RECON[/bold #c7e4f2]\n"
         "[bold #c3cae8]ワイヤード・リコン[/bold #c3cae8]\n\n"
