@@ -19,9 +19,40 @@ The directory and virtual-host modules are active HTTP scans. `--all` runs all f
 
 ## Requirements and installation
 
-Python 3.9 or newer is required. Install runtime dependencies in a virtual environment:
+Python 3.9 or newer is required.
 
-From the repository root on Linux or macOS:
+### Global command (available from any directory)
+
+For a command that works without activating a project virtual environment, install with `pipx`. Install `pipx` if needed:
+
+On Windows PowerShell:
+
+```powershell
+py -m pip install --user pipx
+py -m pipx ensurepath
+```
+
+On Ubuntu, install `pipx` with the system package manager; on macOS, use Homebrew:
+
+```bash
+sudo apt install pipx       # Ubuntu
+brew install pipx           # macOS
+pipx ensurepath
+```
+
+Open a new terminal after `ensurepath`, then install Wired Recon directly from the repository:
+
+```text
+pipx install git+https://github.com/Mnurplt/Wired-Recon.git
+```
+
+The `wired-recon` command is then available from any working directory. Upgrade it with `pipx upgrade wired-recon`.
+
+### Install from a local checkout
+
+For development, install runtime dependencies in a project virtual environment from the repository root:
+
+Linux or macOS:
 
 ```bash
 python3 -m venv .venv
@@ -38,7 +69,33 @@ python -m pip install -e .
 ```
 
 On Linux, `python3` is provided by the operating system. A system-level `python` alias (for example, the distro's `python-is-python3` package) is optional and is not a project dependency; after activating the virtual environment, use its `python` command as shown above.
-For development and tests, also install `requirements-dev.txt`.
+When using this virtual environment, activate it in each terminal session; `wired-recon` can then be called from any current working directory. For development and tests, also install `requirements-dev.txt`.
+
+## Uninstall
+
+If installed globally with `pipx`, run this from any directory:
+
+```bash
+pipx uninstall wired-recon
+```
+
+If installed in the project's virtual environment, remove it from the repository root:
+
+On Linux or macOS:
+
+```bash
+.venv/bin/python -m pip uninstall wired-recon
+```
+
+In Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip uninstall wired-recon
+```
+
+This removes the installed package and its `wired-recon` command, but leaves the source checkout and virtual environment in place. To remove the dedicated virtual environment and its dependencies as well, delete the `.venv` directory after uninstalling.
+
+If you separately installed the optional Windows global launcher, also delete `%LOCALAPPDATA%\WiredRecon\bin\wired-recon.cmd` and remove `%LOCALAPPDATA%\WiredRecon\bin` from your user `PATH`. The `pip uninstall` command does not remove that launcher.
 
 ## CLI
 
