@@ -4,10 +4,12 @@ Provides standardized, color-coded logging and progress tracking.
 Includes Windows CP1254/UTF-8 terminal compatibility.
 """
 import sys
+import time
 from typing import Optional
 from rich.console import Console
-from rich.table import Table
+from rich.live import Live
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 # Ensure UTF-8 output on Windows consoles to prevent charmap/CP1254 UnicodeEncodeErrors
@@ -22,8 +24,55 @@ if sys.platform == "win32":
 console = Console(highlight=False)
 
 
+def _animate_startup() -> None:
+    if not console.is_terminal:
+        return
+
+    width, height = console.size
+    width = max(1, width)
+    height = max(1, height)
+    trail_length = 6
+    stream_spacing = 12
+    rain_colors = ("#527d9d", "#739fbe", "#9fcbe4", "#d9f1ff")
+    with Live(
+        console=console,
+        transient=True,
+        refresh_per_second=14,
+        screen=True,
+    ) as live:
+        for frame_number in range(16):
+            rain = [[(" ", 0) for _ in range(width)] for _ in range(height)]
+            for column in range(width):
+                stream_count = (
+                    height + trail_length + stream_spacing - 1
+                ) // stream_spacing
+                for stream in range(stream_count):
+                    head = (
+                        stream * stream_spacing + column * 7 + frame_number * 2
+                    ) % (height + trail_length)
+                    for trail in range(trail_length):
+                        row = head - trail
+                        if 0 <= row < height:
+                            bit = "1" if (frame_number + column + stream + trail) % 2 else "0"
+                            intensity = trail_length - trail
+                            if intensity > rain[row][column][1]:
+                                rain[row][column] = (bit, intensity)
+
+            frame = Text()
+            for row_index, row in enumerate(rain):
+                frame.append(
+                    "".join(bit for bit, _intensity in row),
+                    style=rain_colors[(frame_number + row_index) % len(rain_colors)],
+                )
+                if row_index < height - 1:
+                    frame.append("\n")
+            live.update(frame)
+            time.sleep(0.09)
+
+
 def print_banner() -> None:
     """Display the Wired Recon terminal banner."""
+    _animate_startup()
     banner = (
         "[bold #c7e4f2]WIRED RECON[/bold #c7e4f2]\n"
         "[bold #c3cae8]ワイヤード・リコン[/bold #c3cae8]\n\n"

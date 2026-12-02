@@ -73,8 +73,9 @@ def test_cli_information_options_need_no_target(arguments, expected_text):
     assert expected_text in completed.stdout
 
 
-def test_banner_displays_wired_recon_title_lockup_and_original_greeting(monkeypatch):
+def test_banner_displays_original_wired_recon_layout(monkeypatch):
     output = StringIO()
+    monkeypatch.setattr(logger_module, "_animate_startup", lambda: None)
     monkeypatch.setattr(
         logger_module,
         "console",
@@ -89,9 +90,52 @@ def test_banner_displays_wired_recon_title_lockup_and_original_greeting(monkeypa
         i for i, line in enumerate(plain_lines) if "ワイヤード・リコン" in line
     )
     assert katakana_line == title_line + 1
-    assert any("PRESENT SCAN // PRESENT RECON" in line for line in plain_lines)
+    greeting_line = next(
+        i for i, line in enumerate(plain_lines)
+        if "PRESENT SCAN // PRESENT RECON" in line
+    )
+    assert title_line < katakana_line < greeting_line
+    assert not any("o---o---o" in line for line in plain_lines)
     assert "38;2;199;228;242m" in output.getvalue()
     assert "38;2;195;202;232m" in output.getvalue()
+
+
+def test_startup_animation_renders_falling_binary(monkeypatch):
+    captured_frames = []
+
+    class LiveCapture:
+        def __init__(self, **kwargs):
+            assert kwargs["screen"] is True
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def update(self, frame):
+            captured_frames.append(frame.plain)
+
+    monkeypatch.setattr(logger_module, "Live", LiveCapture)
+    monkeypatch.setattr(logger_module.time, "sleep", lambda _: None)
+    monkeypatch.setattr(
+        logger_module,
+        "console",
+        Console(file=StringIO(), force_terminal=True, width=60, height=12),
+    )
+
+    logger_module._animate_startup()
+
+    assert len(captured_frames) == 16
+    assert all(len(frame.splitlines()) == 12 for frame in captured_frames)
+    expected_width = logger_module.console.size.width
+    assert all(
+        len(line) == expected_width
+        for frame in captured_frames
+        for line in frame.splitlines()
+    )
+    assert all("0" in frame and "1" in frame for frame in captured_frames)
+    assert captured_frames[0] != captured_frames[-1]
 
 
 def test_scan_arguments_still_require_target():
