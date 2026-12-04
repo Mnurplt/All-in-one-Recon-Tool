@@ -10,9 +10,12 @@ from pathlib import Path
 from typing import List, Optional, Set
 
 import aiohttp
+from rich.markup import escape
 
 from core.config import ReconConfig
 from core.logger import create_table, console, log_info, log_success, log_warn, log_status
+
+DEFAULT_STATUS_CODES: Set[int] = {200, 204, 301, 302, 307, 308, 401, 403, 405, 500}
 
 
 @dataclass
@@ -22,6 +25,35 @@ class DirectoryResult:
     status_code: int
     length: int
     title: str
+
+
+def build_dir_candidates(words: List[str], extensions: List[str]) -> List[str]:
+    """Build deduplicated directory/file candidates without exponential extension growth."""
+    base_candidates: List[str] = []
+    seen: Set[str] = set()
+    for entry in words:
+        cleaned = entry.strip().strip("/")
+        if not cleaned or cleaned in seen:
+            continue
+        seen.add(cleaned)
+        base_candidates.append(cleaned)
+
+    candidates: List[str] = list(base_candidates)
+    for raw_ext in extensions:
+        ext = raw_ext.strip()
+        if not ext:
+            continue
+        for word in base_candidates:
+            segments = word.split("/")
+            last_segment = segments[-1]
+            if "." in last_segment or any(seg.startswith(".") for seg in segments):
+                continue
+            suffix = f"{word}{ext}"
+            if suffix not in seen:
+                seen.add(suffix)
+                candidates.append(suffix)
+
+    return candidates
 
 
 def load_dir_wordlist(wordlist_path: Path) -> List[str]:
@@ -49,22 +81,31 @@ def load_dir_wordlist(wordlist_path: Path) -> List[str]:
 
 async def probe_directory(
     session: aiohttp.ClientSession,
-    target: str,
+    base_url: str,
     candidate: str,
     timeout: float,
     user_agent: str,
     extensions: List[str],
+    status_codes: Optional[Set[int]] = None,
 ) -> Optional[DirectoryResult]:
     """Probe a single path and return it when it appears valid."""
     cleaned = candidate.strip("/")
     if not cleaned:
         return None
 
-    urls = [f"http://{target}/{cleaned}"]
+    normalized_base = base_url.rstrip("/")
+    if "://" not in normalized_base:
+        normalized_base = f"http://{normalized_base}"
+
+    allowed_codes = DEFAULT_STATUS_CODES if status_codes is None else status_codes
+
+    urls = [f"{normalized_base}/{cleaned}"]
     for ext in extensions:
         if not ext:
             continue
-        urls.append(f"http://{target}/{cleaned}{ext}")
+        urls.append(f"{normalized_base}/{cleaned}{ext}")
+
+    prefix = f"{normalized_base}/"
 
     for url in urls:
         try:
@@ -76,10 +117,7 @@ async def probe_directory(
             ) as response:
                 text = await response.text(errors="ignore")
                 body = text.strip()
-                if response.status == 404:
-                    continue
-
-                if response.status not in {200, 204, 301, 302, 307, 308, 401, 403, 405, 500}:
+                if response.status not in allowed_codes:
                     continue
 
                 if response.status == 200:
@@ -93,8 +131,9 @@ async def probe_directory(
 
                 title_match = re.search(r"<title[^>]*>(.*?)</title>", body, re.I | re.S)
                 title = html.unescape(title_match.group(1)).strip() if title_match else "-"
+                path = f"/{url[len(prefix):]}" if url.startswith(prefix) else f"/{cleaned}"
                 return DirectoryResult(
-                    path=url.replace(f"http://{target}/", "/", 1),
+                    path=path,
                     status_code=response.status,
                     length=len(body.encode("utf-8", errors="ignore")),
                     title=title[:80],
@@ -108,29 +147,19 @@ async def probe_directory(
 async def run_dir_scan(config: ReconConfig) -> List[DirectoryResult]:
     """Run a lightweight directory fuzzing pass against the target."""
     log_status("Directory Fuzzing (L7 - HTTP)")
-    log_info(f"Target: [bold #d6dbe2]{config.target}[/bold #d6dbe2]")
+    log_info(f"Target: [bold #d6dbe2]{escape(config.target)}[/bold #d6dbe2]")
 
     words = load_dir_wordlist(config.dir_wordlist)
     if not words:
         words = ["admin", "login", "api", "docs", "static"]
 
-    candidates = []
-    seen: Set[str] = set()
-    for entry in words:
-        cleaned = entry.strip().strip("/")
-        if not cleaned or cleaned in seen:
-            continue
-        seen.add(cleaned)
-        candidates.append(cleaned)
-
-    for ext in config.extensions:
-        if not ext:
-            continue
-        for word in list(candidates):
-            suffix = f"{word}{ext}"
-            if suffix not in seen:
-                seen.add(suffix)
-                candidates.append(suffix)
+    candidates = build_dir_candidates(words, config.extensions)
+    base_url = (
+        config.get_http_base_url()
+        if hasattr(config, "get_http_base_url")
+        else f"http://{config.target}"
+    )
+    allowed_status_codes = set(config.status_codes_to_show)
 
     semaphore = asyncio.Semaphore(config.concurrency_limit)
     results: List[DirectoryResult] = []
@@ -140,30 +169,34 @@ async def run_dir_scan(config: ReconConfig) -> List[DirectoryResult]:
             async with semaphore:
                 result = await probe_directory(
                     session=session,
-                    target=config.target,
+                    base_url=base_url,
                     candidate=candidate,
                     timeout=config.timeout,
                     user_agent=config.user_agent,
                     extensions=[],
+                    status_codes=allowed_status_codes,
                 )
                 if result:
                     results.append(result)
-                    log_success(f"Discovered: [bold #83bd93]{result.path}[/bold #83bd93] [#87939f]HTTP {result.status_code}[/#87939f]")
+                    log_success(
+                        f"Discovered: [bold #83bd93]{escape(result.path)}[/bold #83bd93] "
+                        f"[#87939f]HTTP {result.status_code}[/#87939f]"
+                    )
 
         await asyncio.gather(*(worker(c) for c in candidates))
 
     results.sort(key=lambda item: (item.status_code, item.path))
 
     table = create_table(
-        title=f"HTTP Paths Discovered for {config.target}",
+        title=f"HTTP Paths Discovered for {escape(config.target)}",
         columns=["PATH", "STATUS", "SIZE", "TITLE"],
     )
     for item in results:
         table.add_row(
-            f"[bold #83bd93]{item.path}[/bold #83bd93]",
+            f"[bold #83bd93]{escape(item.path)}[/bold #83bd93]",
             f"[#75c1c9]{item.status_code}[/#75c1c9]",
             f"{item.length} bytes",
-            f"[#87939f]{item.title}[/#87939f]",
+            f"[#87939f]{escape(item.title)}[/#87939f]",
         )
 
     console.print()
