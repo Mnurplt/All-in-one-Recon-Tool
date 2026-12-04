@@ -13,8 +13,9 @@ WORKDIR /app
 COPY requirements.txt /app/
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy the rest of the application code
+# Copy the rest of the application code and install the package
 COPY . /app/
+RUN pip install --no-cache-dir .
 
 # Security best practice: Run as non-root user
 RUN useradd -m -u 1000 reconuser && \
@@ -22,7 +23,7 @@ RUN useradd -m -u 1000 reconuser && \
 USER reconuser
 
 # Set the entrypoint to the CLI tool
-ENTRYPOINT ["python", "recon.py"]
+ENTRYPOINT ["wired-recon"]
 
 # Default argument displays help if no target is provided
 CMD ["--help"]
