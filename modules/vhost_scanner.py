@@ -21,7 +21,7 @@ from rich.progress import (
 )
 
 from core.config import ReconConfig
-from core.logger import create_table, console, log_error, log_info, log_status, log_success, log_warn
+from core.logger import create_table, console, log_error, log_info, log_status, log_success
 
 VALID_VHOST_STATUS_CODES = {200, 301, 302, 307, 308, 401, 403}
 

@@ -9,7 +9,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Optional
 from rich.console import Console
 from rich.live import Live
 from rich.panel import Panel
