@@ -6,12 +6,13 @@ Purpose: Asynchronous Network & Web Attack Surface Discovery
 """
 import argparse
 import asyncio
+import ipaddress
 import json
 import re
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional
 from urllib.parse import urlsplit
 
 from core import (
@@ -39,16 +40,17 @@ def _check_port(port: int) -> int:
     return port
 
 
-def parse_target(raw_target: str) -> tuple[str, str, Optional[int]]:
+def parse_target_details(raw_target: str) -> tuple[str, str, Optional[int], bool]:
     """
-    Parse a target string into (host, scheme, port).
+    Parse a target string into (host, scheme, port, explicit_http_target).
 
     Accepts inputs such as:
-    - 'example.com' -> ('example.com', 'http', None)
-    - 'https://example.com' -> ('example.com', 'https', None)
-    - 'http://example.com:8080/a/b' -> ('example.com', 'http', 8080)
-    - 'https://127.0.0.1:8443' -> ('127.0.0.1', 'https', 8443)
-    - 'example.com:8000' -> ('example.com', 'http', 8000)
+    - 'example.com' -> ('example.com', 'http', None, False)
+    - 'https://example.com' -> ('example.com', 'https', None, True)
+    - 'http://example.com:8080/a/b' -> ('example.com', 'http', 8080, True)
+    - 'https://127.0.0.1:8443' -> ('127.0.0.1', 'https', 8443, True)
+    - 'example.com:8000' -> ('example.com', 'http', 8000, True)
+    - '::1' -> ('::1', 'http', None, False)
 
     Raises ValueError if the host is empty, scheme is unsupported, or port is invalid.
     """
@@ -56,13 +58,21 @@ def parse_target(raw_target: str) -> tuple[str, str, Optional[int]]:
         raise ValueError("Target cannot be empty.")
 
     cleaned = raw_target.strip()
-    if "://" in cleaned:
+    has_scheme = "://" in cleaned
+    if has_scheme:
         parsed = urlsplit(cleaned)
         scheme = parsed.scheme.lower()
         if scheme not in {"http", "https"}:
             raise ValueError(f"Unsupported URL scheme: '{scheme}'. Use http or https.")
     else:
-        parsed = urlsplit(f"http://{cleaned}")
+        # Handle bare IPv6 literals (e.g. '::1') without brackets
+        candidate = cleaned
+        try:
+            if isinstance(ipaddress.ip_address(cleaned), ipaddress.IPv6Address):
+                candidate = f"[{cleaned}]"
+        except ValueError:
+            pass
+        parsed = urlsplit(f"http://{candidate}")
         scheme = "http"
 
     host = (parsed.hostname or "").strip()
@@ -77,7 +87,80 @@ def parse_target(raw_target: str) -> tuple[str, str, Optional[int]]:
     if port is not None:
         _check_port(port)
 
+    explicit_http_target = has_scheme or (port is not None)
+    return host, scheme, port, explicit_http_target
+
+
+def parse_target(raw_target: str) -> tuple[str, str, Optional[int]]:
+    """
+    Parse a target string into (host, scheme, port).
+
+    Accepts inputs such as:
+    - 'example.com' -> ('example.com', 'http', None)
+    - 'https://example.com' -> ('example.com', 'https', None)
+    - 'http://example.com:8080/a/b' -> ('example.com', 'http', 8080)
+    - 'https://127.0.0.1:8443' -> ('127.0.0.1', 'https', 8443)
+    - 'example.com:8000' -> ('example.com', 'http', 8000)
+
+    Raises ValueError if the host is empty, scheme is unsupported, or port is invalid.
+    """
+    host, scheme, port, _ = parse_target_details(raw_target)
     return host, scheme, port
+
+
+def _is_ip_address(target: str) -> bool:
+    """Return True if target is a valid IPv4 or IPv6 literal address."""
+    try:
+        ipaddress.ip_address(target)
+        return True
+    except ValueError:
+        return False
+
+
+PREFERRED_WEB_PORTS = (443, 80, 8443, 8080, 8000, 8888)
+HTTPS_PORTS = {443, 8443}
+
+
+def infer_http_target_from_ports(ports_result: Iterable[object]) -> Optional[tuple[str, int]]:
+    """
+    Inspect discovered open ports from run_port_scan and infer the best (scheme, port)
+    for subsequent HTTP modules.
+
+    Prefers well-known web ports in order: 443, 80, 8443, 8080, 8000, 8888.
+    Falls back to any other open port whose service/banner indicates HTTPS or HTTP.
+    """
+    open_ports = {}
+    for item in ports_result or ():
+        state = getattr(item, "state", "open")
+        if str(state).lower() != "open":
+            continue
+        port = getattr(item, "port", None)
+        if isinstance(port, int):
+            open_ports[port] = item
+
+    if not open_ports:
+        return None
+
+    for port in PREFERRED_WEB_PORTS:
+        if port in open_ports:
+            service = str(getattr(open_ports[port], "service", "") or "").lower()
+            scheme = "https" if (port in HTTPS_PORTS or "https" in service) else "http"
+            return scheme, port
+
+    # Fallback: check any other open ports whose service or banner indicates HTTPS/HTTP
+    for port in sorted(open_ports):
+        service = str(getattr(open_ports[port], "service", "") or "").lower()
+        if "https" in service:
+            return "https", port
+
+    for port in sorted(open_ports):
+        item = open_ports[port]
+        service = str(getattr(item, "service", "") or "").lower()
+        banner = str(getattr(item, "banner", "") or "").upper()
+        if "http" in service or banner.startswith("HTTP/"):
+            return "http", port
+
+    return None
 
 
 def parse_ports(port_arg: str) -> list[int]:
@@ -228,13 +311,45 @@ def build_cli_parser() -> argparse.ArgumentParser:
         default=3.0,
         help="Socket / DNS / HTTP connection timeout in seconds (default: 3.0)",
     )
+    perf_group.add_argument(
+        "--insecure",
+        action="store_true",
+        help="Allow self-signed or unverified TLS certificates in HTTP scans",
+    )
+    perf_group.add_argument(
+        "--delay",
+        type=float,
+        default=0.0,
+        help="Delay in seconds between HTTP requests (default: 0.0)",
+    )
+    perf_group.add_argument(
+        "--retries",
+        type=int,
+        default=1,
+        help="Retry attempts for transient HTTP errors (default: 1)",
+    )
     
     # Wordlists
     wl_group = parser.add_argument_group("Wordlists")
     wl_group.add_argument(
         "--wordlist",
         type=str,
-        help="Custom wordlist path (applies to active fuzzing/subdomain mode)",
+        help="Custom wordlist path (fallback for active fuzzing/subdomain modes without a specific override)",
+    )
+    wl_group.add_argument(
+        "--subdomains-wordlist",
+        type=str,
+        help="Custom wordlist path for subdomain enumeration",
+    )
+    wl_group.add_argument(
+        "--dirs-wordlist",
+        type=str,
+        help="Custom wordlist path for directory fuzzing",
+    )
+    wl_group.add_argument(
+        "--vhosts-wordlist",
+        type=str,
+        help="Custom wordlist path for virtual host enumeration",
     )
     
     # Output
@@ -266,6 +381,12 @@ async def main_async() -> None:
         parser.error(str(exc))
     if args.timeout <= 0:
         parser.error("--timeout must be greater than 0")
+    if args.delay < 0:
+        parser.error("--delay must be greater than or equal to 0")
+    if args.retries < 0:
+        parser.error("--retries must be greater than or equal to 0")
+    if args.format and not args.output:
+        log_warn("--format was specified without --output/-o; no report file will be written.")
 
     if args.target is None:
         try:
@@ -279,9 +400,9 @@ async def main_async() -> None:
     if not args.target:
         parser.error("Target cannot be empty.")
 
-    # Validate and parse target (extract host, scheme, and optional port)
+    # Validate and parse target (extract host, scheme, optional port, and explicitness)
     try:
-        target, scheme, http_port = parse_target(args.target)
+        target, scheme, http_port, explicit_http_target = parse_target_details(args.target)
     except ValueError as exc:
         log_error(str(exc))
         sys.exit(1)
@@ -290,12 +411,36 @@ async def main_async() -> None:
         target=target,
         scheme=scheme,
         http_port=http_port,
+        explicit_http_target=explicit_http_target,
         concurrency_limit=args.concurrency,
         timeout=args.timeout,
+        insecure=args.insecure,
+        request_delay=args.delay,
+        max_retries=args.retries,
     )
-    
-    # Custom wordlist override
+
+    # Determine which modes to run
+    should_scan_ports = args.ports is not None or args.all or not (args.subdomains or args.dirs or args.vhosts)
+    should_scan_subs = args.subdomains or args.all
+    should_scan_dirs = args.dirs or args.all
+    should_scan_vhosts = args.vhosts or args.all
+
+    # Custom wordlist overrides (per-module overrides take precedence over --wordlist fallback)
+    wordlist_modes = [
+        ("subdomains", should_scan_subs, args.subdomains_wordlist, "subdomain_wordlist"),
+        ("dirs", should_scan_dirs, args.dirs_wordlist, "dir_wordlist"),
+        ("vhosts", should_scan_vhosts, args.vhosts_wordlist, "vhost_wordlist"),
+    ]
     if args.wordlist:
+        shared_modes = [
+            mode_name for mode_name, is_active, specific, _ in wordlist_modes
+            if is_active and not specific
+        ]
+        if len(shared_modes) > 1:
+            log_warn(
+                f"Using --wordlist for multiple active modes ({', '.join(shared_modes)}); "
+                "consider --subdomains-wordlist, --dirs-wordlist, or --vhosts-wordlist."
+            )
         custom_wl = Path(args.wordlist)
         if custom_wl.exists():
             config.subdomain_wordlist = custom_wl
@@ -304,12 +449,20 @@ async def main_async() -> None:
             log_info(f"Using custom wordlist: [bold #d6dbe2]{custom_wl}[/bold #d6dbe2]")
         else:
             log_warn(f"Specified wordlist '{args.wordlist}' not found! Using built-in defaults.")
-    
-    # Determine which modes to run
-    should_scan_ports = args.ports is not None or args.all or not (args.subdomains or args.dirs or args.vhosts)
-    should_scan_subs = args.subdomains or args.all
-    should_scan_dirs = args.dirs or args.all
-    should_scan_vhosts = args.vhosts or args.all
+
+    for mode_name, _is_active, specific_path, attr_name in wordlist_modes:
+        if specific_path:
+            specific_wl = Path(specific_path)
+            if specific_wl.exists():
+                setattr(config, attr_name, specific_wl)
+                log_info(
+                    f"Using custom {mode_name} wordlist: [bold #d6dbe2]{specific_wl}[/bold #d6dbe2]"
+                )
+            else:
+                log_warn(
+                    f"Specified {mode_name} wordlist '{specific_path}' not found! "
+                    "Using fallback/default."
+                )
     
     if should_scan_ports:
         port_spec = args.ports if args.ports else "top20"
@@ -344,11 +497,27 @@ async def main_async() -> None:
     if should_scan_ports:
         ports_result = await run_port_scan(config)
         scan_results["ports"] = [asdict(r) for r in ports_result]
+        if not config.explicit_http_target:
+            inferred = infer_http_target_from_ports(ports_result)
+            if inferred is not None:
+                inferred_scheme, inferred_port = inferred
+                config.scheme = inferred_scheme
+                default_port = 443 if inferred_scheme == "https" else 80
+                config.http_port = None if inferred_port == default_port else inferred_port
+                log_info(
+                    f"Inferred HTTP target from open port {inferred_port}: "
+                    f"[bold #d6dbe2]{config.get_http_base_url()}[/bold #d6dbe2]"
+                )
         
     # Phase 3: Execute Subdomain Enumeration
     if should_scan_subs:
-        subs_result = await run_subdomain_scan(config)
-        scan_results["subdomains"] = [asdict(r) for r in subs_result]
+        if _is_ip_address(config.target):
+            log_warn(
+                f"Target '{config.target}' is an IP address; skipping subdomain enumeration."
+            )
+        else:
+            subs_result = await run_subdomain_scan(config)
+            scan_results["subdomains"] = [asdict(r) for r in subs_result]
         
     if should_scan_dirs:
         dirs_result = await run_dir_scan(config)
@@ -372,6 +541,7 @@ async def main_async() -> None:
             log_success(f"Results saved to: [bold #d6dbe2]{out_path.resolve()}[/bold #d6dbe2]")
         except OSError as e:
             log_error(f"Could not write results to '{out_path}': {e}")
+            sys.exit(1)
 
 
 def main() -> None:

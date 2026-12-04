@@ -3,6 +3,7 @@ Core configuration settings for All-In-One Recon.
 Defines default timeouts, concurrency limits, ports, and wordlist paths.
 """
 from dataclasses import dataclass, field
+import ipaddress
 from pathlib import Path
 from typing import List, Optional
 
@@ -20,11 +21,15 @@ class ReconConfig:
     target_ip: str = ""
     scheme: str = "http"
     http_port: Optional[int] = None
+    explicit_http_target: bool = False
     
     # Concurrency and performance controls
     # Semaphore controls how many active socket/HTTP connections exist simultaneously
     concurrency_limit: int = 100
     timeout: float = 3.0  # seconds
+    insecure: bool = False
+    request_delay: float = 0.0
+    max_retries: int = 1
     
     # Network scan settings
     ports: List[int] = field(default_factory=lambda: [
@@ -54,6 +59,13 @@ class ReconConfig:
 
     def get_http_base_url(self) -> str:
         """Return the HTTP(S) base URL for web scanning modules."""
+        host = self.target
+        try:
+            if isinstance(ipaddress.ip_address(host), ipaddress.IPv6Address):
+                host = f"[{host}]"
+        except ValueError:
+            if ":" in host and not (host.startswith("[") and host.endswith("]")):
+                host = f"[{host}]"
         if self.http_port is not None:
-            return f"{self.scheme}://{self.target}:{self.http_port}"
-        return f"{self.scheme}://{self.target}"
+            return f"{self.scheme}://{host}:{self.http_port}"
+        return f"{self.scheme}://{host}"
