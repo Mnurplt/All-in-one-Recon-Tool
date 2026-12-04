@@ -114,7 +114,8 @@ def test_run_vhost_scan_returns_empty_list_gracefully_on_baseline_error(
     )
     errors: list[str] = []
 
-    monkeypatch.setattr(aiohttp, "ClientSession", lambda: fake_session)
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **kwargs: object())
+    monkeypatch.setattr(aiohttp, "ClientSession", lambda **kwargs: fake_session)
     monkeypatch.setattr(vhost_scanner, "log_error", errors.append)
     monkeypatch.setattr(vhost_scanner, "log_status", lambda _msg: None)
     monkeypatch.setattr(vhost_scanner, "log_info", lambda _msg: None)
@@ -146,7 +147,8 @@ def test_config_timeout_is_passed_to_fetch_baseline_and_probe(
         return FakeResponse(200, "Default landing page content")
 
     fake_session = FakeSession(responder)
-    monkeypatch.setattr(aiohttp, "ClientSession", lambda: fake_session)
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **kwargs: object())
+    monkeypatch.setattr(aiohttp, "ClientSession", lambda **kwargs: fake_session)
     monkeypatch.setattr(vhost_scanner, "console", Console(file=StringIO()))
     monkeypatch.setattr(logger_module, "console", Console(file=StringIO()))
 
@@ -288,7 +290,8 @@ def test_run_vhost_scan_supports_https_and_custom_port(monkeypatch, tmp_path):
         raise AssertionError(f"Unexpected Host header: {headers['Host']}")
 
     fake_session = FakeSession(responder)
-    monkeypatch.setattr(aiohttp, "ClientSession", lambda: fake_session)
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **kwargs: object())
+    monkeypatch.setattr(aiohttp, "ClientSession", lambda **kwargs: fake_session)
     monkeypatch.setattr(vhost_scanner, "console", Console(file=StringIO()))
     monkeypatch.setattr(logger_module, "console", Console(file=StringIO()))
 
@@ -327,7 +330,8 @@ def test_run_vhost_scan_escapes_rich_markup_in_output(monkeypatch, tmp_path):
     test_console = Console(file=output, force_terminal=True, color_system="truecolor", width=120)
 
     fake_session = FakeSession(responder)
-    monkeypatch.setattr(aiohttp, "ClientSession", lambda: fake_session)
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **kwargs: object())
+    monkeypatch.setattr(aiohttp, "ClientSession", lambda **kwargs: fake_session)
     monkeypatch.setattr(vhost_scanner, "console", test_console)
     monkeypatch.setattr(logger_module, "console", test_console)
 
@@ -341,3 +345,228 @@ def test_run_vhost_scan_escapes_rich_markup_in_output(monkeypatch, tmp_path):
     assert len(results) == 1
     plain_output = Text.from_ansi(output.getvalue()).plain
     assert "[bold red]evil[/bold red].example.com" in plain_output
+
+
+@pytest.mark.parametrize(
+    ("insecure", "expected_ssl"),
+    [
+        (True, False),
+        (False, None),
+    ],
+)
+def test_run_vhost_scan_configures_connector_limit_and_ssl(
+    monkeypatch, tmp_path, insecure, expected_ssl
+):
+    wordlist = tmp_path / "vhosts.txt"
+    wordlist.write_text("admin\n", encoding="utf-8")
+
+    captured_connector_kwargs: list[dict[str, Any]] = []
+    captured_session_kwargs: list[dict[str, Any]] = []
+    sentinel_connector = object()
+
+    def fake_connector(**kwargs):
+        captured_connector_kwargs.append(kwargs)
+        return sentinel_connector
+
+    def responder(_url: str, headers: dict[str, str], _timeout):
+        if headers.get("Host") == "example.com":
+            return FakeResponse(200, "Baseline page")
+        return FakeResponse(200, "Baseline page")
+
+    fake_session = FakeSession(responder)
+
+    def fake_client_session(**kwargs):
+        captured_session_kwargs.append(kwargs)
+        return fake_session
+
+    monkeypatch.setattr(aiohttp, "TCPConnector", fake_connector)
+    monkeypatch.setattr(aiohttp, "ClientSession", fake_client_session)
+    monkeypatch.setattr(vhost_scanner, "console", Console(file=StringIO()))
+    monkeypatch.setattr(logger_module, "console", Console(file=StringIO()))
+
+    config = ReconConfig(
+        target="example.com",
+        concurrency_limit=42,
+        vhost_wordlist=wordlist,
+    )
+    config.insecure = insecure
+
+    results = asyncio.run(run_vhost_scan(config))
+
+    assert results == []
+    assert captured_connector_kwargs == [{"limit": 42, "ssl": expected_ssl}]
+    assert captured_session_kwargs == [{"connector": sentinel_connector}]
+
+
+@pytest.mark.parametrize(
+    "transient_exc",
+    [
+        aiohttp.ClientConnectionError("temporary reset"),
+        asyncio.TimeoutError(),
+    ],
+)
+def test_probe_vhost_retries_transient_error_and_succeeds(transient_exc):
+    attempts = {"count": 0}
+
+    def responder(_url: str, _headers: dict[str, str], _timeout):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            return transient_exc
+        return FakeResponse(403, "Admin forbidden")
+
+    session = FakeSession(responder)
+
+    result = asyncio.run(
+        probe_vhost(
+            session=session,
+            target="example.com",
+            candidate="admin",
+            baseline_status=200,
+            baseline_length=10,
+            baseline_body="Default ok",
+            timeout=3.0,
+            user_agent="TestAgent/1.0",
+            max_retries=1,
+        )
+    )
+
+    assert result is not None
+    assert result.host == "admin.example.com"
+    assert result.status_code == 403
+    assert attempts["count"] == 2
+
+
+def test_probe_vhost_does_not_retry_value_error_and_returns_none_when_retries_exhausted():
+    value_error_calls = {"count": 0}
+
+    def value_error_responder(_url, _headers, _timeout):
+        value_error_calls["count"] += 1
+        return ValueError("bad url")
+
+    session = FakeSession(value_error_responder)
+    result = asyncio.run(
+        probe_vhost(
+            session=session,
+            target="example.com",
+            candidate="admin",
+            baseline_status=200,
+            baseline_length=10,
+            baseline_body="Default ok",
+            timeout=3.0,
+            user_agent="TestAgent/1.0",
+            max_retries=2,
+        )
+    )
+    assert result is None
+    assert value_error_calls["count"] == 1
+
+    timeout_calls = {"count": 0}
+
+    def timeout_responder(_url, _headers, _timeout):
+        timeout_calls["count"] += 1
+        return asyncio.TimeoutError()
+
+    timeout_session = FakeSession(timeout_responder)
+    timeout_result = asyncio.run(
+        probe_vhost(
+            session=timeout_session,
+            target="example.com",
+            candidate="admin",
+            baseline_status=200,
+            baseline_length=10,
+            baseline_body="Default ok",
+            timeout=3.0,
+            user_agent="TestAgent/1.0",
+            max_retries=2,
+        )
+    )
+    assert timeout_result is None
+    assert timeout_calls["count"] == 3
+
+
+def test_probe_vhost_request_delay_invokes_asyncio_sleep(monkeypatch):
+    sleeps: list[float] = []
+
+    async def fake_sleep(delay: float):
+        sleeps.append(delay)
+
+    monkeypatch.setattr(vhost_scanner.asyncio, "sleep", fake_sleep)
+
+    session = FakeSession(lambda _url, _headers, _timeout: FakeResponse(403, "Forbidden"))
+
+    result_delayed = asyncio.run(
+        probe_vhost(
+            session=session,
+            target="example.com",
+            candidate="admin",
+            baseline_status=200,
+            baseline_length=10,
+            baseline_body="Default ok",
+            timeout=3.0,
+            user_agent="TestAgent/1.0",
+            request_delay=0.25,
+            max_retries=0,
+        )
+    )
+    assert result_delayed is not None
+    assert sleeps == [0.25]
+
+    sleeps.clear()
+    result_immediate = asyncio.run(
+        probe_vhost(
+            session=session,
+            target="example.com",
+            candidate="admin",
+            baseline_status=200,
+            baseline_length=10,
+            baseline_body="Default ok",
+            timeout=3.0,
+            user_agent="TestAgent/1.0",
+            request_delay=0.0,
+            max_retries=0,
+        )
+    )
+    assert result_immediate is not None
+    assert sleeps == []
+
+
+def test_run_vhost_scan_wires_request_delay_and_max_retries(monkeypatch, tmp_path):
+    wordlist = tmp_path / "vhosts.txt"
+    wordlist.write_text("admin\n", encoding="utf-8")
+
+    sleeps: list[float] = []
+
+    async def fake_sleep(delay: float):
+        sleeps.append(delay)
+
+    admin_attempts = {"count": 0}
+
+    def responder(_url: str, headers: dict[str, str], _timeout):
+        if headers.get("Host") == "example.com":
+            return FakeResponse(200, "Default page")
+        admin_attempts["count"] += 1
+        if admin_attempts["count"] == 1:
+            return aiohttp.ClientConnectionError("transient drop")
+        return FakeResponse(401, "Unauthorized")
+
+    fake_session = FakeSession(responder)
+    monkeypatch.setattr(vhost_scanner.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **kwargs: object())
+    monkeypatch.setattr(aiohttp, "ClientSession", lambda **kwargs: fake_session)
+    monkeypatch.setattr(vhost_scanner, "console", Console(file=StringIO()))
+    monkeypatch.setattr(logger_module, "console", Console(file=StringIO()))
+
+    config = ReconConfig(
+        target="example.com",
+        vhost_wordlist=wordlist,
+    )
+    config.request_delay = 0.1
+    config.max_retries = 1
+
+    results = asyncio.run(run_vhost_scan(config))
+
+    assert len(results) == 1
+    assert results[0].host == "admin.example.com"
+    assert results[0].status_code == 401
+    assert admin_attempts["count"] == 2
+    assert sleeps == [0.1, 0.1]

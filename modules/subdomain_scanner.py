@@ -72,7 +72,11 @@ async def detect_wildcard(target: str, resolver: dns.asyncresolver.Resolver) -> 
     return wildcard_ips
 
 
-async def fetch_crtsh_subdomains(target: str, timeout: float = 8.0) -> Set[str]:
+async def fetch_crtsh_subdomains(
+    target: str,
+    timeout: float = 8.0,
+    insecure: bool = False,
+) -> Set[str]:
     """
     Harvests subdomains passively via Certificate Transparency logs on crt.sh.
     Requires no packets to be sent directly to the target.
@@ -82,7 +86,8 @@ async def fetch_crtsh_subdomains(target: str, timeout: float = 8.0) -> Set[str]:
     headers = {"User-Agent": "WiredRecon/1.0 (+https://github.com/Mnurplt/Wired-Recon)"}
 
     try:
-        async with aiohttp.ClientSession() as session:
+        connector = aiohttp.TCPConnector(ssl=False if insecure else None)
+        async with aiohttp.ClientSession(connector=connector) as session:
             async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
                 if resp.status == 200:
                     data = await resp.json(content_type=None)
@@ -194,10 +199,11 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
         log_success("Wildcard DNS is NOT active. DNS resolution results are distinct.")
 
     # Step 3: Passive OSINT via crt.sh
+    insecure = bool(getattr(config, "insecure", False))
     passive_subs = set()
     if config.enable_crtsh:
         log_info("Harvesting SSL/TLS Certificate Transparency logs from [bold #75c1c9]crt.sh[/bold #75c1c9]...")
-        passive_subs = await fetch_crtsh_subdomains(target)
+        passive_subs = await fetch_crtsh_subdomains(target, insecure=insecure)
         if passive_subs:
             log_success(f"Discovered [bold #83bd93]{len(passive_subs)}[/bold #83bd93] candidate subdomains from crt.sh (Passive OSINT).")
         else:
