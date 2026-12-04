@@ -19,8 +19,8 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 
-from core.config import ReconConfig
-from core.logger import console, log_info, log_success, log_warn, log_error, log_status, create_table
+from core.config import DEFAULT_USER_AGENT, ReconConfig
+from core.logger import console, log_info, log_success, log_error, log_status, create_table
 
 
 # Common well-known port to service name mapping
@@ -102,7 +102,7 @@ def _build_http_probe(target_host: Optional[str]) -> bytes:
     return (
         f"HEAD / HTTP/1.1\r\n"
         f"Host: {host_header}\r\n"
-        f"User-Agent: WiredRecon/1.0\r\n"
+        f"User-Agent: {DEFAULT_USER_AGENT}\r\n"
         f"Connection: close\r\n"
         f"\r\n"
     ).encode("ascii", errors="replace")
@@ -325,14 +325,14 @@ async def run_port_scan(config: ReconConfig) -> List[PortScanResult]:
     Orchestrates the asynchronous port scan against the target.
     """
     log_status("Port Scanning & Service Enumeration (L4)")
-    
+
     # Step 1: Resolve Target to IP
     log_info(f"Resolving hostname: [bold #d6dbe2]{config.target}[/bold #d6dbe2]...")
     target_ip = await resolve_target(config.target)
     if not target_ip:
         log_error(f"Could not resolve target '{config.target}'. Aborting port scan.")
         return []
-        
+
     config.target_ip = target_ip
     log_success(f"Resolved target to IP: [bold #d9bb6f]{target_ip}[/bold #d9bb6f]")
     log_info(f"Starting scan of [bold #75c1c9]{len(config.ports)}[/bold #75c1c9] ports (Concurrency: {config.concurrency_limit})...")
@@ -351,7 +351,7 @@ async def run_port_scan(config: ReconConfig) -> List[PortScanResult]:
         console=console,
     ) as progress:
         task = progress.add_task("[#75c1c9]Scanning TCP ports...", total=len(config.ports))
-        
+
         async def worker(port: int):
             result = await scan_single_port(
                 target_ip=target_ip,
@@ -371,12 +371,12 @@ async def run_port_scan(config: ReconConfig) -> List[PortScanResult]:
 
     # Step 3: Display Summary Table
     open_ports.sort(key=lambda r: r.port)
-    
+
     table = create_table(
         title=f"Open Ports on {config.target} ({target_ip})",
         columns=["PORT", "STATE", "SERVICE", "BANNER / IDENTIFIER", "LATENCY"],
     )
-    
+
     for r in open_ports:
         table.add_row(
             f"[bold #83bd93]{r.port}/tcp[/bold #83bd93]",
@@ -385,9 +385,9 @@ async def run_port_scan(config: ReconConfig) -> List[PortScanResult]:
             f"[#87939f]{escape(r.banner)}[/#87939f]",
             f"{r.latency_ms} ms",
         )
-        
+
     console.print()
     console.print(table)
     log_info(f"Scan complete: Discovered [bold #83bd93]{len(open_ports)}[/bold #83bd93] open ports out of {len(config.ports)} scanned.\n")
-    
+
     return open_ports

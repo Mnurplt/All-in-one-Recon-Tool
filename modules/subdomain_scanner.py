@@ -27,8 +27,8 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 
-from core.config import ReconConfig
-from core.logger import console, log_info, log_success, log_warn, log_error, log_status, create_table
+from core.config import DEFAULT_USER_AGENT, ReconConfig
+from core.logger import console, log_info, log_success, log_warn, log_status, create_table
 
 
 @dataclass
@@ -83,7 +83,7 @@ async def fetch_crtsh_subdomains(
     """
     url = f"https://crt.sh/?q=%.{target}&output=json"
     discovered = set()
-    headers = {"User-Agent": "WiredRecon/1.0 (+https://github.com/Mnurplt/Wired-Recon)"}
+    headers = {"User-Agent": DEFAULT_USER_AGENT}
 
     try:
         connector = aiohttp.TCPConnector(ssl=False if insecure else None)
@@ -171,7 +171,7 @@ def load_subdomain_wordlist(wordlist_path: Path) -> List[str]:
     if not wordlist_path.exists():
         log_warn(f"Wordlist not found at {wordlist_path}. Using fallback list.")
         return ["www", "mail", "api", "dev", "test", "admin", "vpn", "staging", "app", "portal"]
-    
+
     with open(wordlist_path, "r", encoding="utf-8", errors="ignore") as f:
         words = (line.strip().lower() for line in f)
         return [w for w in words if w and not w.startswith("#")]
@@ -183,7 +183,7 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
     """
     log_status("Subdomain Enumeration (L7 - DNS & OSINT)")
     target = config.target.lower()
-    
+
     # Step 1: Configure Custom Async Resolver
     resolver = create_async_resolver(config.dns_servers, timeout=config.timeout)
     log_info(f"Target Domain: [bold #d6dbe2]{target}[/bold #d6dbe2]")

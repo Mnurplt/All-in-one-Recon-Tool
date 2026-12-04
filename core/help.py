@@ -18,10 +18,10 @@ OUTPUT
   exports are rendered locally from collected results.
 
 EXAMPLES
-  python recon.py --help
-  python recon.py --man
-  python recon.py -t example.com --ports 80,443 -o report.json
-  python recon.py -t example.com --dirs --format markdown -o report.md
+  wired-recon --help
+  wired-recon --man
+  wired-recon -t example.com --ports 80,443 -o report.json
+  wired-recon -t example.com --dirs --format markdown -o report.md
 
 AUTHORIZED USE
   Run active scans only against systems you own or are explicitly authorized

@@ -10,7 +10,7 @@ from rich.text import Text
 
 import recon
 import core.logger as logger_module
-from core.config import ReconConfig
+from core.config import DEFAULT_USER_AGENT, ReconConfig
 from modules.port_scanner import PortScanResult
 from recon import (
     _normalize_concurrency,
@@ -35,6 +35,20 @@ ROOT = Path(__file__).resolve().parents[1]
 )
 def test_parse_ports_valid_values(specification, expected):
     assert parse_ports(specification) == expected
+
+
+def test_parse_ports_preset_counts():
+    top20 = parse_ports("top20")
+    top100 = parse_ports("top100")
+    assert len(top20) == 20
+    assert len(set(top20)) == 20
+    assert len(top100) == 100
+    assert len(set(top100)) == 100
+    assert {1521, 6379, 9200}.issubset(top100)
+
+
+def test_recon_config_default_user_agent():
+    assert ReconConfig().user_agent == DEFAULT_USER_AGENT
 
 
 @pytest.mark.parametrize(

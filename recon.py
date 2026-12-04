@@ -23,7 +23,6 @@ from core import (
     log_success,
     log_warn,
     log_error,
-    log_status,
 )
 from core.help import ManualAction, VERSION
 from core.report import render_html_report, render_markdown_report
@@ -178,9 +177,9 @@ def parse_ports(port_arg: str) -> list[int]:
     top_20 = [21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 443, 445, 993, 995, 1723, 3306, 3389, 8080, 8443]
     top_100 = top_20 + [
         7, 9, 13, 26, 37, 79, 88, 106, 113, 119, 144, 179, 199, 389, 427, 465, 513, 514, 515, 543, 548, 554,
-        587, 631, 646, 873, 990, 1025, 1026, 1027, 1028, 1029, 1110, 1433, 1720, 2000, 2049, 2121, 2717,
+        587, 631, 646, 873, 990, 1025, 1026, 1027, 1028, 1029, 1110, 1433, 1521, 1720, 2000, 2049, 2121, 2717,
         3000, 3128, 3268, 3986, 4000, 4899, 5000, 5009, 5051, 5060, 5101, 5190, 5357, 5432, 5631, 5666,
-        5800, 5900, 6000, 6001, 6646, 7070, 8000, 8008, 8009, 8081, 8443, 8888, 9000, 9100, 9999, 10000,
+        5800, 5900, 6000, 6001, 6379, 6646, 7070, 8000, 8008, 8009, 8081, 8888, 9000, 9100, 9200, 9999, 10000,
         32768, 49152, 49153, 49154, 49155, 49156, 49157
     ]
 
@@ -260,13 +259,13 @@ def build_cli_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip the startup animation and banner",
     )
-    
+
     parser.add_argument(
         "-t", "--target",
         type=str,
         help="Target domain or IP address; prompted interactively if omitted",
     )
-    
+
     # Scan modes
     mode_group = parser.add_argument_group("Scan Modes (Choose one or more)")
     mode_group.add_argument(
@@ -296,7 +295,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run Virtual Host (VHost) header fuzzing",
     )
-    
+
     # Performance & Concurrency
     perf_group = parser.add_argument_group("Performance & Tuning")
     perf_group.add_argument(
@@ -328,7 +327,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
         default=1,
         help="Retry attempts for transient HTTP errors (default: 1)",
     )
-    
+
     # Wordlists
     wl_group = parser.add_argument_group("Wordlists")
     wl_group.add_argument(
@@ -351,7 +350,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
         type=str,
         help="Custom wordlist path for virtual host enumeration",
     )
-    
+
     # Output
     out_group = parser.add_argument_group("Output & Reporting")
     out_group.add_argument(
@@ -364,7 +363,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
         choices=("json", "html", "markdown"),
         help="Output format (defaults to JSON or is inferred from the output extension)",
     )
-    
+
     return parser
 
 
@@ -463,7 +462,7 @@ async def main_async() -> None:
                     f"Specified {mode_name} wordlist '{specific_path}' not found! "
                     "Using fallback/default."
                 )
-    
+
     if should_scan_ports:
         port_spec = args.ports if args.ports else "top20"
         try:
@@ -471,11 +470,11 @@ async def main_async() -> None:
         except ValueError as e:
             log_error(str(e))
             sys.exit(1)
-        
+
     log_info(f"Target: [bold #d6dbe2]{config.target}[/bold #d6dbe2]")
     log_info(f"Concurrency Limit (Semaphore): [bold #d9bb6f]{config.concurrency_limit}[/bold #d9bb6f]")
     log_info(f"Network Timeout: [bold #d9bb6f]{config.timeout}s[/bold #d9bb6f]")
-    
+
     active_modes = []
     if should_scan_ports:
         active_modes.append(f"Port Scan ({len(config.ports)} ports)")
@@ -485,14 +484,14 @@ async def main_async() -> None:
         active_modes.append("Directory Fuzzing")
     if should_scan_vhosts:
         active_modes.append("VHost Enumeration")
-        
+
     log_info(f"Active Scan Modules: [bold #75c1c9]{', '.join(active_modes)}[/bold #75c1c9]")
-    
+
     scan_results = {
         "target": config.target,
         "concurrency": config.concurrency_limit,
     }
-    
+
     # Phase 2: Execute Port Scan
     if should_scan_ports:
         ports_result = await run_port_scan(config)
@@ -508,7 +507,7 @@ async def main_async() -> None:
                     f"Inferred HTTP target from open port {inferred_port}: "
                     f"[bold #d6dbe2]{config.get_http_base_url()}[/bold #d6dbe2]"
                 )
-        
+
     # Phase 3: Execute Subdomain Enumeration
     if should_scan_subs:
         if _is_ip_address(config.target):
@@ -518,7 +517,7 @@ async def main_async() -> None:
         else:
             subs_result = await run_subdomain_scan(config)
             scan_results["subdomains"] = [asdict(r) for r in subs_result]
-        
+
     if should_scan_dirs:
         dirs_result = await run_dir_scan(config)
         scan_results["directories"] = [asdict(r) for r in dirs_result]

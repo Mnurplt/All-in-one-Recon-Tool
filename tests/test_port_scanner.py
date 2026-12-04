@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 import modules.port_scanner as port_scanner
+from core.config import DEFAULT_USER_AGENT
 from modules.port_scanner import (
     PortScanResult,
     grab_banner,
@@ -181,7 +182,7 @@ def test_grab_banner_active_http_probe_with_host_header():
     assert banner == "Server: nginx/1.25.3"
     assert probe_text.startswith("HEAD / HTTP/1.1\r\n")
     assert "Host: example.com\r\n" in probe_text
-    assert "User-Agent: WiredRecon/1.0\r\n" in probe_text
+    assert f"User-Agent: {DEFAULT_USER_AGENT}\r\n" in probe_text
     assert "Connection: close\r\n" in probe_text
 
 
@@ -253,7 +254,7 @@ def test_grab_banner_tls_probe_uses_unverified_context_and_sni(monkeypatch, tls_
     probe_text = tls_writer.written.decode("ascii")
     assert probe_text.startswith("HEAD / HTTP/1.1\r\n")
     assert "Host: secure.example.com\r\n" in probe_text
-    assert "User-Agent: WiredRecon/1.0\r\n" in probe_text
+    assert f"User-Agent: {DEFAULT_USER_AGENT}\r\n" in probe_text
     assert "Connection: close\r\n" in probe_text
 
 
