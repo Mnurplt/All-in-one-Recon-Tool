@@ -12,6 +12,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
 
 from core import (
     ReconConfig,
@@ -36,6 +37,47 @@ def _check_port(port: int) -> int:
     if not 1 <= port <= 65535:
         raise ValueError(f"Port out of range (1-65535): {port}")
     return port
+
+
+def parse_target(raw_target: str) -> tuple[str, str, Optional[int]]:
+    """
+    Parse a target string into (host, scheme, port).
+
+    Accepts inputs such as:
+    - 'example.com' -> ('example.com', 'http', None)
+    - 'https://example.com' -> ('example.com', 'https', None)
+    - 'http://example.com:8080/a/b' -> ('example.com', 'http', 8080)
+    - 'https://127.0.0.1:8443' -> ('127.0.0.1', 'https', 8443)
+    - 'example.com:8000' -> ('example.com', 'http', 8000)
+
+    Raises ValueError if the host is empty, scheme is unsupported, or port is invalid.
+    """
+    if not isinstance(raw_target, str) or not raw_target.strip():
+        raise ValueError("Target cannot be empty.")
+
+    cleaned = raw_target.strip()
+    if "://" in cleaned:
+        parsed = urlsplit(cleaned)
+        scheme = parsed.scheme.lower()
+        if scheme not in {"http", "https"}:
+            raise ValueError(f"Unsupported URL scheme: '{scheme}'. Use http or https.")
+    else:
+        parsed = urlsplit(f"http://{cleaned}")
+        scheme = "http"
+
+    host = (parsed.hostname or "").strip()
+    if not host or any(ch.isspace() for ch in host):
+        raise ValueError(f"Invalid or empty target host: '{raw_target}'")
+
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Invalid port in target '{raw_target}': {exc}") from exc
+
+    if port is not None:
+        _check_port(port)
+
+    return host, scheme, port
 
 
 def parse_ports(port_arg: str) -> list[int]:
@@ -237,14 +279,17 @@ async def main_async() -> None:
     if not args.target:
         parser.error("Target cannot be empty.")
 
-    # Validate and clean target (drop scheme and any path: 'https://example.com/a/b' -> 'example.com')
-    target = args.target.strip().replace("http://", "").replace("https://", "").split("/")[0]
-    if not target:
-        log_error("Target cannot be empty!")
+    # Validate and parse target (extract host, scheme, and optional port)
+    try:
+        target, scheme, http_port = parse_target(args.target)
+    except ValueError as exc:
+        log_error(str(exc))
         sys.exit(1)
-        
+
     config = ReconConfig(
         target=target,
+        scheme=scheme,
+        http_port=http_port,
         concurrency_limit=args.concurrency,
         timeout=args.timeout,
     )

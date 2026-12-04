@@ -10,7 +10,8 @@ from rich.text import Text
 
 import recon
 import core.logger as logger_module
-from recon import _normalize_concurrency, parse_ports
+from core.config import ReconConfig
+from recon import _normalize_concurrency, parse_ports, parse_target
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -309,3 +310,87 @@ def test_cli_exports_collected_results_without_network(
     asyncio.run(recon.main_async())
 
     assert output_path.read_text(encoding="utf-8").startswith(expected_start)
+
+
+@pytest.mark.parametrize(
+    ("raw_target", "expected"),
+    [
+        ("example.com", ("example.com", "http", None)),
+        ("https://example.com", ("example.com", "https", None)),
+        ("http://example.com:8080/a/b", ("example.com", "http", 8080)),
+        ("https://127.0.0.1:8443", ("127.0.0.1", "https", 8443)),
+        ("example.com:8000", ("example.com", "http", 8000)),
+        ("  HTTPS://Example.COM:8443/path?x=1  ", ("example.com", "https", 8443)),
+    ],
+)
+def test_parse_target_valid_values(raw_target, expected):
+    assert parse_target(raw_target) == expected
+
+
+@pytest.mark.parametrize(
+    "raw_target",
+    [
+        "",
+        "   ",
+        "http://",
+        "https:///path",
+        ":8080",
+        "example.com:0",
+        "example.com:65536",
+        "example.com:abc",
+        "http://example.com:-1",
+        "ftp://example.com",
+        "exam ple.com",
+    ],
+)
+def test_parse_target_rejects_invalid_values(raw_target):
+    with pytest.raises(ValueError):
+        parse_target(raw_target)
+
+
+@pytest.mark.parametrize(
+    ("target", "scheme", "http_port", "expected_url"),
+    [
+        ("example.com", "http", None, "http://example.com"),
+        ("example.com", "https", None, "https://example.com"),
+        ("example.com", "http", 8080, "http://example.com:8080"),
+        ("127.0.0.1", "https", 8443, "https://127.0.0.1:8443"),
+    ],
+)
+def test_recon_config_get_http_base_url(target, scheme, http_port, expected_url):
+    config = ReconConfig(target=target, scheme=scheme, http_port=http_port)
+    assert config.get_http_base_url() == expected_url
+
+
+def test_main_async_wires_parsed_target_into_config(monkeypatch):
+    captured = {}
+
+    async def offline_port_scan(config):
+        captured["target"] = config.target
+        captured["scheme"] = config.scheme
+        captured["http_port"] = config.http_port
+        captured["base_url"] = config.get_http_base_url()
+        return []
+
+    monkeypatch.setattr(recon, "run_port_scan", offline_port_scan)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "recon.py",
+            "-t",
+            "https://authorized.example:8443/app",
+            "--ports",
+            "80",
+            "--no-banner",
+        ],
+    )
+
+    asyncio.run(recon.main_async())
+
+    assert captured == {
+        "target": "authorized.example",
+        "scheme": "https",
+        "http_port": 8443,
+        "base_url": "https://authorized.example:8443",
+    }

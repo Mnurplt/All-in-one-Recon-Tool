@@ -4,7 +4,7 @@ Defines default timeouts, concurrency limits, ports, and wordlist paths.
 """
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 # Base directory of the project
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -18,6 +18,8 @@ class ReconConfig:
     # Target specification
     target: str = ""
     target_ip: str = ""
+    scheme: str = "http"
+    http_port: Optional[int] = None
     
     # Concurrency and performance controls
     # Semaphore controls how many active socket/HTTP connections exist simultaneously
@@ -49,3 +51,9 @@ class ReconConfig:
     # VHost scan settings
     vhost_wordlist: Path = WORDLISTS_DIR / "common_vhosts.txt"
     vhost_similarity_threshold: float = 0.95
+
+    def get_http_base_url(self) -> str:
+        """Return the HTTP(S) base URL for web scanning modules."""
+        if self.http_port is not None:
+            return f"{self.scheme}://{self.target}:{self.http_port}"
+        return f"{self.scheme}://{self.target}"
