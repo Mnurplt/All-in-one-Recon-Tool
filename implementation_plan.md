@@ -1,8 +1,8 @@
-# 🚀 All-in-One Recon Tool — Implementation & Progress Plan
+# 🚀 Wired Recon — Implementation & Progress Plan
 
 ## 📌 Proje Özeti ve Vizyon
 
-**All-in-One Recon Tool**, modern bir siber güvenlik testinde (penetration testing & bug bounty) **saldırı yüzeyi keşfi (attack surface mapping)** sürecini tek bir çatı altında toplayan, asenkron mimaride geliştirilmiş modüler bir Python framework'üdür.
+**Wired Recon**, modern bir siber güvenlik testinde (penetration testing & bug bounty) **saldırı yüzeyi keşfi (attack surface mapping)** sürecini tek bir çatı altında toplayan, asenkron mimaride geliştirilmiş modüler bir Python framework'üdür.
 
 Piyasada birbirinden kopuk çalışan araçların (Nmap, Gobuster, Subfinder, Feroxbuster) temel yeteneklerini, harici ikili dosya (binary) bağımlılığı olmadan **saf Python (`asyncio`, `aiohttp`, `dnspython`, `rich`)** kullanarak bir araya getirir.
 
@@ -31,7 +31,7 @@ Piyasada birbirinden kopuk çalışan araçların (Nmap, Gobuster, Subfinder, Fe
 | **Faz 3** | **L7 Subdomain Discovery (DNS Brute-Force + `crt.sh` + Wildcard)** | L7 DNS / OSINT | ✅ **Tamamlandı** |
 | **Faz 4** | **L7 Web Directory & File Fuzzer (`dir_scanner.py` + Soft-404)** | L7 HTTP | ✅ **Tamamlandı** |
 | **Faz 5** | **L7 Virtual Host (VHost) Enumerator (`vhost_scanner.py`)** | L7 Reverse Proxy | ✅ **Tamamlandı** |
-| **Faz 6** | **Pipeline Entegrasyonu, Birleşik Raporlama & Staj Savunması** | Integration | 📋 Planlandı |
+| **Faz 6** | **Pipeline Entegrasyonu, Birleşik Raporlama & Staj Savunması** | Integration | 🔄 **Devam Ediyor** (Pipeline & Raporlama Tamamlandı) |
 
 ---
 
@@ -62,28 +62,26 @@ Piyasada birbirinden kopuk çalışan araçların (Nmap, Gobuster, Subfinder, Fe
   * Subdomainlerin CNAME/Alias zincirleri ve milisaniye bazlı DNS çözümleme gecikmeleri hesaplandı.
   * `python.org` ve `nmap.org` üzerinde test edilip doğrulandı.
 
+### ✅ Faz 4: L7 Directory & File Fuzzing (Tamamlandı)
+* **`modules/dir_scanner.py`:**
+  * `aiohttp.ClientSession` bağlantı havuzu (connection pooling) ile yüksek hızlı asenkron HTTP istekleri.
+  * Uzantı fuzzer (`.php`, `.txt`, `.html`, `.bak`, `.json`) ve yapılandırılabilir istek gecikmesi / yeniden deneme (`--delay`, `--retries`) desteği.
+  * **Soft-404 Filtreleme:** HTTP 200 dönen sahte hata sayfalarının gövde boyutu ve içerik benzerliğiyle elenmesi.
+
+### ✅ Faz 5: L7 Virtual Host (VHost) Enumerator (Tamamlandı)
+* **`modules/vhost_scanner.py`:**
+  * Aynı IP adresine farklı `Host: <subdomain>.target.com` başlıkları gönderilerek ters proxy (Nginx/Apache vhost) yönlendirmelerinin yakalanması.
+  * Baseline Profiling ile varsayılan host yanıtının filtrelenmesi.
+
 ---
 
-## 📋 Sıradaki Adımlar
+## 📋 Güncel / Sıradaki Adımlar
 
-### ⏳ Faz 3: L7 Subdomain Enumeration (Sıradaki Adım)
-* `dnspython` asenkron resolver entegrasyonu (A, CNAME sorguları).
-* **Wildcard DNS Tespiti:** Rastgele üretilen bir alt alan adı (`random-uuid.target.com`) çözümlenerek sahte pozitiflerin (false-positive) elenmesi.
-* **crt.sh Pasif OSINT:** Hedefe sıfır DNS paketi göndermeden SSL/TLS Certificate Transparency loglarından alt alan adlarının çekilmesi.
-
-### 📋 Faz 4: L7 Directory & File Fuzzing
-* `aiohttp.ClientSession` bağlantı havuzu (connection pooling) ile yüksek hızlı HTTP GET/HEAD istekleri.
-* Uzantı fuzzer (`.php`, `.txt`, `.html`, `.bak`, `.json`).
-* **Soft-404 Filtreleme:** HTTP 200 dönen sahte hata sayfalarını gövde boyutu (Content-Length) veya kelime sayısı benzerliğiyle eleme.
-
-### 📋 Faz 5: L7 Virtual Host (VHost) Enumerator
-* Aynı IP adresine farklı `Host: <subdomain>.target.com` başlıkları gönderilerek ters proxy (Nginx/Apache vhost) yönlendirmelerinin yakalanması.
-* Baseline Profiling ile varsayılan host yanıtının filtrelenmesi.
-
-### 📋 Faz 6: Büyük Entegrasyon & Staj Raporu
-* Modüllerin tek bir komutla (`python recon.py -t target.com --all`) birbirine veri aktarması.
-* HTML ve JSON formatında son kullanıcı raporu.
-* Staj koordinatörüne ve jüriye sunulmak üzere **Teknik Mimari ve Protokol Analiz Dokümantasyonu**.
+### 🔄 Faz 6: Büyük Entegrasyon, Raporlama & Staj Savunması (Devam Ediyor)
+* ✅ Modüllerin tek bir komutla (`wired-recon -t target.com --all`) birbirine veri aktarması ve açık web portlarının otomatik çıkarımı.
+* ✅ JSON, HTML ve Markdown formatlarında birleşik son kullanıcı raporlama (`core/reporting.py`).
+* ✅ Çevrimdışı birim testleri (`tests/`), `ruff` lint yapılandırması ve GitHub Actions CI akışı.
+* 📋 Staj koordinatörüne ve jüriye sunulmak üzere **Teknik Mimari ve Protokol Analiz Dokümantasyonu**.
 
 ---
 

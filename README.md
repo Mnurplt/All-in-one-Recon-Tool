@@ -125,6 +125,13 @@ wired-recon -t <authorized-target> --all --concurrency 100
 
 `--ports` accepts `top20`, `top100`, comma-separated ports, and inclusive ranges (for example `80,443` or `8000-8100`). Ports must be in the TCP range 1–65535. Concurrency must be at least 1; values above 1000 are capped with a warning.
 
+HTTP scanning and wordlist options:
+
+- `--insecure`: allow self-signed or unverified TLS certificates in HTTP scans.
+- `--delay <seconds>`: add a delay between HTTP requests (default `0.0`).
+- `--retries <count>`: set retry attempts for transient HTTP errors (default `1`).
+- `--subdomains-wordlist <path>`, `--dirs-wordlist <path>`, `--vhosts-wordlist <path>`: override the wordlist per scan module (falling back to `--wordlist` or the built-in wordlists).
+
 Pass `-o`/`--output` to save results. JSON is the default; `.html`, `.md`, and `.markdown` extensions select HTML or Markdown automatically. `--format json|html|markdown` can select a format explicitly. The exporters only format the scan results already held by the program; they do not initiate network activity.
 
 ## Tests
@@ -135,14 +142,14 @@ Run the local, offline tests with:
 python -m pytest
 ```
 
-They cover port-specification parsing, CLI help/version/manual behavior, target argument validation, and report rendering. The tests do not perform scans or send network traffic.
+They cover port-specification parsing, CLI help/version/manual behavior, target argument validation, the scan modules (port, subdomain, directory, and virtual-host scanners), and report rendering. The tests do not perform live scans or send network traffic.
 
 ## Repository layout
 
 ```text
 core/       Configuration, logging, help text, and report renderers
 modules/    Port, subdomain, directory, and virtual-host scan modules
-wordlists/  Built-in subdomain and virtual-host candidates
-tests/      Offline parser, CLI, and report tests
+wordlists/  Built-in directory, subdomain, and virtual-host candidates (common_dirs.txt, common_subdomains.txt, common_vhosts.txt)
+tests/      Offline parser, CLI, scan module, and report tests
 recon.py    CLI entry point and scan orchestration
 ```

@@ -27,8 +27,8 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 
-from core.config import ReconConfig
-from core.logger import console, log_info, log_success, log_warn, log_error, log_status, create_table
+from core.config import DEFAULT_USER_AGENT, ReconConfig
+from core.logger import console, log_info, log_success, log_warn, log_status, create_table
 
 
 @dataclass
@@ -72,17 +72,22 @@ async def detect_wildcard(target: str, resolver: dns.asyncresolver.Resolver) -> 
     return wildcard_ips
 
 
-async def fetch_crtsh_subdomains(target: str, timeout: float = 8.0) -> Set[str]:
+async def fetch_crtsh_subdomains(
+    target: str,
+    timeout: float = 8.0,
+    insecure: bool = False,
+) -> Set[str]:
     """
     Harvests subdomains passively via Certificate Transparency logs on crt.sh.
     Requires no packets to be sent directly to the target.
     """
     url = f"https://crt.sh/?q=%.{target}&output=json"
     discovered = set()
-    headers = {"User-Agent": "WiredRecon/1.0 (+https://github.com/Mnurplt/Wired-Recon)"}
+    headers = {"User-Agent": DEFAULT_USER_AGENT}
 
     try:
-        async with aiohttp.ClientSession() as session:
+        connector = aiohttp.TCPConnector(ssl=False if insecure else None)
+        async with aiohttp.ClientSession(connector=connector) as session:
             async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
                 if resp.status == 200:
                     data = await resp.json(content_type=None)
@@ -166,7 +171,7 @@ def load_subdomain_wordlist(wordlist_path: Path) -> List[str]:
     if not wordlist_path.exists():
         log_warn(f"Wordlist not found at {wordlist_path}. Using fallback list.")
         return ["www", "mail", "api", "dev", "test", "admin", "vpn", "staging", "app", "portal"]
-    
+
     with open(wordlist_path, "r", encoding="utf-8", errors="ignore") as f:
         words = (line.strip().lower() for line in f)
         return [w for w in words if w and not w.startswith("#")]
@@ -178,7 +183,7 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
     """
     log_status("Subdomain Enumeration (L7 - DNS & OSINT)")
     target = config.target.lower()
-    
+
     # Step 1: Configure Custom Async Resolver
     resolver = create_async_resolver(config.dns_servers, timeout=config.timeout)
     log_info(f"Target Domain: [bold #d6dbe2]{target}[/bold #d6dbe2]")
@@ -194,10 +199,11 @@ async def run_subdomain_scan(config: ReconConfig) -> List[SubdomainResult]:
         log_success("Wildcard DNS is NOT active. DNS resolution results are distinct.")
 
     # Step 3: Passive OSINT via crt.sh
+    insecure = bool(getattr(config, "insecure", False))
     passive_subs = set()
     if config.enable_crtsh:
         log_info("Harvesting SSL/TLS Certificate Transparency logs from [bold #75c1c9]crt.sh[/bold #75c1c9]...")
-        passive_subs = await fetch_crtsh_subdomains(target)
+        passive_subs = await fetch_crtsh_subdomains(target, insecure=insecure)
         if passive_subs:
             log_success(f"Discovered [bold #83bd93]{len(passive_subs)}[/bold #83bd93] candidate subdomains from crt.sh (Passive OSINT).")
         else:
